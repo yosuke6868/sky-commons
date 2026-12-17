@@ -12,7 +12,7 @@ import {createBeacons} from './beacons.mjs';
 import {locationCell} from './presence.mjs';
 
 const $=id=>document.getElementById(id);
-const view=$('view'), lift=$('lift');
+const view=$('view'), lift=$('lift'), consent=$('location-consent');
 let renderer, room, floor=60, lastPose=0,snapshot={players:[],count:0};
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(62,1,.06,32000);scene.add(camera);
 const params=new URLSearchParams(location.search);
@@ -43,10 +43,10 @@ function updatePeers(dt){
   for(const [id,g] of remotes)if(!seen.has(id)){remoteGroup.remove(g);remotes.delete(id)}
 }
 function applySnapshot(s){snapshot=s;beacons.update(s.locationCells||[]);$('connection').textContent=`● ${s.count}人`}
-const active=()=>!lift.open;
+const active=()=>!lift.open&&!consent.open;
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 const hint=$('control-hint');
-function updateControlHint(locked){hint.textContent=locked?'WASD：移動　E：エレベーター　Esc：マウス解除':'WASD：移動　E：エレベーター　画面クリック：視点操作'}
+function updateControlHint(locked){hint.textContent=locked?'WASD：移動　Esc：マウス解除':'WASD：移動　画面クリック：視点操作'}
 const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,onLockChange:updateControlHint});
 function resumeLook(dialog){dialog.close();if(desktop.matches)control.lock()}
 control.setView(world.spawnYaw,world.spawnPitch);
@@ -96,24 +96,35 @@ function ensureAmbience(){if(!ambience.running)ambience.start()}
 ensureAmbience();
 for(const event of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(event,ensureAmbience,{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)ensureAmbience()});
-const share=$('share-location');let sharing=false,watch=null,epoch=0;
-function stopSharing(label='現在地共有'){
-  sharing=false;epoch++;if(watch!==null)navigator.geolocation?.clearWatch(watch);watch=null;
-  room?.sendLocation(null);share.textContent=label;share.setAttribute('aria-pressed','false');
+const share=$('share-location'),locationStatus=$('location-status');
+let sharing=false,watch=null,epoch=0,decided=false;
+function status(message=''){
+  locationStatus.textContent=message;locationStatus.hidden=!message;
 }
-share.addEventListener('click',()=>{
-  if(sharing){stopSharing();return}
-  if(!navigator.geolocation){share.textContent='位置情報利用不可';return}
-  // Browser permission alone does not imply consent to public sharing.
-  if(!confirm('現在地を約2km単位の匿名の光の柱として、接続中の全利用者に公開します。正確なGPS座標は送信しません。退出・共有停止で消えます。共有しますか？'))return;
-  sharing=true;const generation=++epoch;share.textContent='位置取得中…';share.setAttribute('aria-pressed','true');
+function stopSharing(message=''){
+  sharing=false;epoch++;if(watch!==null)navigator.geolocation?.clearWatch(watch);watch=null;
+  room?.sendLocation(null);share.hidden=true;status(message);
+}
+function decide(allow){
+  if(decided)return;decided=true;
+  if(consent.open)consent.close();control.reset();
+  if(!allow)return;
+  // Only explicit consent to public sharing permits the permission request.
+  if(!navigator.geolocation){status('位置情報利用不可');return}
+  sharing=true;const generation=++epoch;share.hidden=false;status('位置取得中…');
   try{watch=navigator.geolocation.watchPosition(position=>{
     if(!sharing||generation!==epoch)return;
     const cell=locationCell(position.coords.latitude,position.coords.longitude);
-    if(cell){room?.sendLocation(cell);share.textContent='共有停止'}
-  },()=>{if(generation===epoch)stopSharing('位置取得失敗・再試行')},{enableHighAccuracy:false,maximumAge:60000,timeout:15000})}
+    if(cell){room?.sendLocation(cell);status()}
+  },()=>{if(generation===epoch)stopSharing('位置情報は未共有')},{enableHighAccuracy:false,maximumAge:60000,timeout:15000})}
   catch{stopSharing('位置情報利用不可')}
-});
+}
+$('location-accept').addEventListener('click',()=>decide(true));
+$('location-decline').addEventListener('click',()=>decide(false));
+consent.addEventListener('cancel',event=>{event.preventDefault();decide(false)});
+share.addEventListener('click',()=>stopSharing());
+if(navigator.geolocation)openDialog(consent);
+else {decided=true;status('位置情報利用不可')}
 addEventListener('pagehide',()=>{stopSharing();ambience.close();room?.close()});
 let last=performance.now(),probeRevision=0,lastLight=-Infinity,lastProbeLight=light.daylight,lastAudio=-Infinity;
 function frame(now){
