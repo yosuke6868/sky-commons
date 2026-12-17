@@ -8,19 +8,24 @@ import {earthToLocal,ecef,SITE,tileX,tileY,tileLat,tileLon} from './geo.mjs';
 const GSI='https://cyberjapandata.gsi.go.jp/xyz';
 const matrix=earthToLocal();
 function point(x,y,z,h){return ecef(tileLat(y,z),tileLon(x,z),h).applyMatrix4(matrix)}
-function patchMaterial(material,light){
+function patchMaterial(material,light,hasBatch){
   if(material.userData.osaka)return;
   material.userData.osaka=true;
   const facade=!material.map;
   material.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 vOsaka; varying vec3 vOsakaNormal;\n'+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvOsaka=(modelMatrix*vec4(transformed,1.0)).xyz; vOsakaNormal=normalize(mat3(modelMatrix)*normal);');
+    shader.vertexShader='varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+(hasBatch?'attribute float _batchid;\n':'')+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvOsaka=(modelMatrix*vec4(transformed,1.0)).xyz; vOsakaNormal=normalize(mat3(modelMatrix)*normal); vBuilding='+(hasBatch?'_batchid':'0.0')+';');
     shader.uniforms.osakaDaylight={value:light.daylight};
-    shader.fragmentShader='uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal;\n'+shader.fragmentShader;
+    shader.fragmentShader='uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       // The fictional occupied tower replaces only the overlapping upper portion of the surveyed tower.
       if(abs(vOsaka.x)<53.0 && abs(vOsaka.z)<53.0 && vOsaka.y>-40.0) discard;
-      ${facade?`if(abs(vOsakaNormal.y)<0.42){
+      ${facade?`
+      float buildingSeed=fract(sin(vBuilding*19.297+7.93)*43758.5453);
+      vec3 palette=mix(vec3(.45,.51,.54),vec3(.92,.83,.72),buildingSeed);
+      diffuseColor.rgb*=palette;
+      if(abs(vOsakaNormal.y)>.65)diffuseColor.rgb*=vec3(.64,.66,.65);
+      if(abs(vOsakaNormal.y)<0.42){
         float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;
         vec2 grid=fract(vec2(u/3.2,(vOsaka.y+350.0)/3.6));
         vec2 aa=max(fwidth(vec2(u/3.2,(vOsaka.y+350.0)/3.6)),vec2(.003));
@@ -28,7 +33,7 @@ function patchMaterial(material,light){
         w*=smoothstep(.28-aa.y,.28+aa.y,grid.y)*(1.-smoothstep(.80-aa.y,.80+aa.y,grid.y));
         w=mix(w,.30,smoothstep(.12,.50,max(aa.x,aa.y)));
         float rnd=fract(sin(dot(floor(vec2(u/3.2,(vOsaka.y+350.0)/3.6)),vec2(12.9898,78.233)))*43758.5453);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.19,.24)+rnd*.045,w*.65);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.19,.24)+rnd*.045,w*.83);
         // Occupancy is illustrative on untextured surveyed buildings, not real-time data.
         float occupied=step(.58,rnd);
         diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.83,.51,.20), w*occupied*(1.-osakaDaylight)*.72);
@@ -42,7 +47,7 @@ function patchMaterial(material,light){
       totalEmissiveRadiance+=vec3(.95,.54,.22)*mix(.10,win*step(.58,seed),detail)*(1.-osakaDaylight)*.78;}
     `);
   };
-  material.customProgramCacheKey=()=>facade?'osaka-untextured-v4':'osaka-textured-v2';
+  material.customProgramCacheKey=()=> (facade?'osaka-untextured-v5':'osaka-textured-v3')+(hasBatch?'-batch':'');
   if(facade&&material.color){material.color.setHex(0xa6a6a0);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
   material.needsUpdate=true;
 }
@@ -61,7 +66,8 @@ function demTile(x,y){
 async function groundTile(group,x,y,z,quality,light){
   const segments=12,positions=[],uv=[],indices=[],factor=2**(z-13);
   const px=Math.floor(x/factor),py=Math.floor(y/factor);
-  const photo=await image(`${GSI}/seamlessphoto/${z}/${x}/${y}.jpg`).catch(()=>null);
+  let photo=await image(`${GSI}/seamlessphoto/${z}/${x}/${y}.jpg`).catch(()=>null),sourceFactor=1;
+  if(!photo&&z===13){sourceFactor=2;photo=await image(`${GSI}/seamlessphoto/12/${Math.floor(x/2)}/${Math.floor(y/2)}.jpg`).catch(()=>null);}
   if(!photo)return null;
   const pixels=await demTile(px,py);
   function height(u,v){
@@ -72,7 +78,7 @@ async function groundTile(group,x,y,z,quality,light){
   }
   for(let j=0;j<=segments;j++)for(let i=0;i<=segments;i++){
     const u=i/segments,v=j/segments,p=point(x+u,y+v,z,height(u,v)-1);
-    positions.push(p.x,p.y,p.z);uv.push(u,1-v);
+    positions.push(p.x,p.y,p.z);uv.push(((x%sourceFactor)+u)/sourceFactor,1-((y%sourceFactor)+v)/sourceFactor);
     if(i<segments&&j<segments){const k=j*(segments+1)+i;indices.push(k,k+segments+1,k+1,k+1,k+segments+1,k+segments+2)}
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
@@ -107,7 +113,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   tiles.downloadQueue.maxJobsPerOrigin=mobile?6:12;tiles.parseQueue.maxJobs=mobile?2:4;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
   let loaded=0,failed=0,ground=0,groundFailed=0;
   const report=()=>onStatus({loaded,failed,ground,groundFailed});
-  tiles.addEventListener('load-model',({scene:model})=>{model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light)});loaded++;report()});
+  tiles.addEventListener('load-model',({scene:model})=>{model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid)});loaded++;report()});
   tiles.addEventListener('load-error',()=>{failed++;report()});
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
