@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {QUALITY,osakaLight,leafGeometry,createPerson} from './graphics.mjs';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -30,34 +31,35 @@ function texture(paint, size = 256, repeat = 1) {
 
 function materials() {
   const rand = seededRandom();
-  const stone = texture((ctx, n) => {
-    ctx.fillStyle = '#aba7a0'; ctx.fillRect(0, 0, n, n);
-    for (let i = 0; i < 2600; i++) {
-      const shade = 145 + Math.floor(rand() * 45);
-      ctx.fillStyle = `rgba(${shade},${shade + 3},${shade + 5},.18)`;
-      ctx.fillRect(rand() * n, rand() * n, 1 + rand() * 6, 1 + rand() * 3);
-    }
-    ctx.strokeStyle = '#8b8984'; ctx.lineWidth = 1.3;
-    for (let i = 0; i < n; i += 64) {
-      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, n); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(n, i); ctx.stroke();
-    }
-  }, 512, 1);
-  const wood = texture((ctx, n) => {
-    ctx.fillStyle = '#85705c'; ctx.fillRect(0, 0, n, n);
-    for (let x = 0; x < n; x += 24) {
-      ctx.fillStyle = `rgba(48,26,12,${rand() * .20})`; ctx.fillRect(x, 0, 23, n);
-      ctx.strokeStyle = '#53483f'; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, n); ctx.stroke();
-      for (let i = 0; i < 15; i++) {
-        ctx.strokeStyle = `rgba(60,33,12,${rand() * .11})`;
-        const w = x + rand() * 22;
-        ctx.beginPath(); ctx.moveTo(w, 0); ctx.lineTo(w + rand() * 4, n); ctx.stroke();
-      }
-    }
-  }, 512, 1);
+  const stone = texture((ctx,n)=>{
+    ctx.fillStyle='#b4afa6';ctx.fillRect(0,0,n,n);
+    for(let i=0;i<17000;i++){const v=130+Math.floor(rand()*85);ctx.fillStyle=`rgba(${v},${v-2},${v-5},.17)`;ctx.fillRect(rand()*n,rand()*n,1+rand()*5,1+rand()*3);}
+    for(let i=0;i<24;i++){const x=rand()*n,y=rand()*n;ctx.strokeStyle='rgba(88,83,74,.065)';ctx.lineWidth=.5+rand()*2;ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x+70,y+40,x-50,y+100,x+55,y+170);ctx.stroke();}
+    for(let x=0;x<n;x+=n/4){ctx.fillStyle='#807c76';ctx.fillRect(x,0,1.6,n);ctx.fillRect(0,x,n,1.6);ctx.fillStyle='#dcd6cc';ctx.fillRect(x+1.6,0,1,n);ctx.fillRect(0,x+1.6,n,1);}
+  },1024,1);
+  const marble = texture((ctx,n)=>{
+    ctx.fillStyle='#c8c2b7';ctx.fillRect(0,0,n,n);
+    for(let i=0;i<120;i++){let x=rand()*n,y=rand()*n;ctx.strokeStyle=`rgba(119,107,91,${.025+rand()*.09})`;ctx.lineWidth=.5+rand()*3;ctx.beginPath();ctx.moveTo(x,y);for(let j=0;j<12;j++){x+=20+(rand()-.5)*34;y+=12+(rand()-.5)*28;ctx.lineTo(x,y);}ctx.stroke();}
+    for(let i=0;i<n;i+=n/2){ctx.fillStyle='#878279';ctx.fillRect(i,0,2.1,n);ctx.fillRect(0,i,n,2.1);}
+  },1024,1);
+  const wood = texture((ctx,n)=>{
+    ctx.fillStyle='#96765c';ctx.fillRect(0,0,n,n);
+    for(let x=0;x<n;x+=n/16){ctx.fillStyle=`rgba(51,27,13,${rand()*.19})`;ctx.fillRect(x,0,n/16,n);ctx.fillStyle='#604a3b';ctx.fillRect(x,0,1.4,n);}
+    for(let i=0;i<1700;i++){const x=rand()*n,y=rand()*n;ctx.strokeStyle=`rgba(61,34,17,${rand()*.13})`;ctx.lineWidth=.5+rand()*1.1;ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x+3,y+40,x-3,y+80,x+2,y+160);ctx.stroke();}
+  },1024,1);
   const carpet = texture((ctx,n)=>{
-    ctx.fillStyle='#545754';ctx.fillRect(0,0,n,n);
-    for(let i=0;i<20000;i++){const v=70+Math.floor(rand()*55);ctx.fillStyle=`rgba(${v},${v+2},${v},.34)`;ctx.fillRect(rand()*n,rand()*n,1+rand()*2,1+rand()*5);}
+    ctx.fillStyle='#66605a';ctx.fillRect(0,0,n,n);
+    for(let i=0;i<30000;i++){const v=70+Math.floor(rand()*65);ctx.fillStyle=`rgba(${v},${v-4},${v-8},.42)`;ctx.fillRect(rand()*n,rand()*n,1+rand()*2,1+rand()*3);}
+  },512,1);
+  const roof = texture((ctx,n)=>{
+    ctx.fillStyle='#555e60';ctx.fillRect(0,0,n,n);
+    for(let i=0;i<24000;i++){const v=55+Math.floor(rand()*55);ctx.fillStyle=`rgba(${v},${v+3},${v+4},.28)`;ctx.fillRect(rand()*n,rand()*n,1+rand()*2,1+rand()*2)}
+    for(const k of [0,n/2]){ctx.fillStyle='#383f40';ctx.fillRect(k,0,2,n);ctx.fillRect(0,k,n,2)}
+  },512,1);
+  const fabric = texture((ctx,n)=>{
+    ctx.fillStyle='#bbb0a0';ctx.fillRect(0,0,n,n);
+    for(let x=0;x<n;x+=3){ctx.fillStyle='rgba(60,46,31,.10)';ctx.fillRect(x,0,1,n);ctx.fillRect(0,x,n,1);}
+    for(let i=0;i<1800;i++){ctx.fillStyle='rgba(80,60,45,.10)';ctx.fillRect(rand()*n,rand()*n,1,2)}
   },256,1);
   const m = (color, roughness = .65, metalness = 0, other = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...other });
@@ -66,18 +68,18 @@ function materials() {
     deck: m(wood ? 0xffffff : 0x8e6d53, .67, .02, wood ? { map: wood,bumpMap:wood,bumpScale:.015 } : {}),
     concrete: m(0xc9bdac, .70), ceiling: m(0xd8d2c6, .82),
     carpet:m(0xd6d0c5,.96,0,carpet?{map:carpet,bumpMap:carpet,bumpScale:.013}:{}),
-    marble:m(0xece7dd,.22,.07,stone?{map:stone,bumpMap:stone,bumpScale:.009}:{}), bronze:m(0x9a7550,.32,.73),
-    slate:m(0x323b3e,.85), soil:m(0x392c22,.95), foliage:m(0xb3c7a2,.78),
+    marble:m(0xffffff,.28,.02,marble?{map:marble,bumpMap:marble,bumpScale:.004}:{}), bronze:m(0x9a7550,.32,.73),
+    slate:m(0x687071,.86,0,roof?{map:roof,bumpMap:roof,bumpScale:.016}:{}), soil:m(0x392c22,.95), foliage:m(0xb3c7a2,.78),
     metal: m(0x72797b, .25, .72), trim: m(0x141b21, .35, .5),
-    cream: m(0xb6b3ae, .72), fabric: m(0x8c7863, .94),
+    cream: m(0xb6b3ae, .72), fabric: new THREE.MeshPhysicalMaterial({color:0xa6947e,roughness:.88,sheen:1,sheenColor:new THREE.Color(0xc8b8a1),sheenRoughness:.8,...(fabric?{map:fabric,bumpMap:fabric,bumpScale:.006}:{})}),
     leather: m(0x454141, .55), timber: m(0xc5a482, .52, .02, wood ? {map:wood} : {}),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x8fbfcd, transparent: true, opacity: .035,
-      roughness: .13, metalness: .05, side: THREE.DoubleSide, depthWrite: false }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x8fbfcd, transparent: true, opacity: .11,
+      roughness: .085, metalness: .35, side: THREE.DoubleSide, depthWrite: false }),
     glassFloor: new THREE.MeshPhysicalMaterial({ color: 0x7ba6b4, transparent: true, opacity: .28,
       roughness: .12, metalness: .15, side: THREE.DoubleSide, depthWrite: false }),
     lamp: m(0xe7d6ae, .5, 0, { emissive: 0xffd7a3, emissiveIntensity: 1.7 }),
     sign: m(0x86bfcb, .6, 0, { emissive: 0x337e91, emissiveIntensity: .65 }),
-    dark: m(0x192027, .4), leaf: m(0x2c503f, .88),
+    dark: m(0x192027, .4), leaf: m(0x45652c, .75,0,{side:THREE.DoubleSide}),
     pot: m(0x4e514f, .85), ceramic: m(0xe8dfd0, .27),
     coffee: m(0x4b2d1a, .3), skin: m(0xc79882, .8)
   };
@@ -119,51 +121,60 @@ function signage(parent, text, x, y, z, width, height, rotation = 0) {
   mesh.position.set(x, y, z); mesh.rotation.y = rotation; parent.add(mesh);
 }
 
-function landscape(scene) {
-  scene.background = new THREE.Color(0xb6c8d8);
-  scene.fog = new THREE.FogExp2(0xc4d2dc, .000060);
+function landscape(scene,light) {
+  scene.background = new THREE.Color(0x101b34).lerp(new THREE.Color(0xb6c8d8),light.daylight);
+  scene.fog = new THREE.FogExp2(new THREE.Color(0x182238).lerp(new THREE.Color(0xc4d2dc),light.daylight), .000060);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(29500, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { low: { value: new THREE.Color(0xd6e0e5) }, high: { value: new THREE.Color(0x729dca) } },
+    uniforms: { low: { value: new THREE.Color(0x202b40).lerp(new THREE.Color(0xd6e0e5),light.daylight) }, high: { value: new THREE.Color(0x071227).lerp(new THREE.Color(0x729dca),light.daylight) }, daylight:{value:light.daylight} },
     vertexShader: 'varying vec3 direction;void main(){direction=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader: `uniform vec3 low;uniform vec3 high;varying vec3 direction;
+    fragmentShader: `uniform vec3 low;uniform vec3 high;uniform float daylight;varying vec3 direction;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       void main(){vec3 d=normalize(direction);float a=smoothstep(-.06,.69,d.y);vec3 c=mix(low,high,a);
-      float sun=max(0.,dot(d,normalize(vec3(-.72,.43,.55))));c+=vec3(.26,.17,.08)*pow(sun,20.);
+      float sun=max(0.,dot(d,normalize(vec3(-.72,.43,.55))));c+=daylight*(vec3(.23,.15,.06)*pow(sun,16.)+vec3(1.5,1.2,.75)*pow(sun,1800.));
       if(d.y>.035){vec2 p=d.xz/(d.y+.16)*3.;float n=noise(p)*.55+noise(p*2.3)*.27+noise(p*5.1)*.12;
-      float cloud=smoothstep(.52,.75,n)*smoothstep(.035,.24,d.y);c=mix(c,vec3(.88,.90,.93),cloud*.76);}
+      float cloud=smoothstep(.52,.75,n)*smoothstep(.035,.24,d.y);c=mix(c,mix(vec3(.05,.07,.12),vec3(.88,.90,.93),daylight),cloud*.76);}
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }`
   }));
   sky.renderOrder = -100; scene.add(sky);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(62000, 62000), new THREE.MeshBasicMaterial({ color: 0x72838a }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(62000, 62000), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x14202b).lerp(new THREE.Color(0x72838a),light.daylight) }));
   ground.position.y = -430; ground.rotation.x = -Math.PI / 2; scene.add(ground);
   const tower = new THREE.Group();
   attachBox(tower, new THREE.MeshStandardMaterial({ color: 0x65747e, metalness: .3, roughness: .5 }), 0, -150.55, 0, WIDTH, 300, DEPTH);
   scene.add(tower);
 }
 
-export function createWorld(scene) {
+export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}) {
   const mat = materials(), interactables = [], colliders = [], objects = new Map();
   const root = new THREE.Group(); root.name = 'commons-architecture'; scene.add(root);
-  landscape(scene);
-  scene.add(new THREE.HemisphereLight(0xdceaff, 0x988779, 1.22));
-  const moon = new THREE.DirectionalLight(0xffebd6, 2.3); moon.position.set(-55, 25, 35); moon.castShadow=false;moon.shadow.mapSize.set(2048,2048);
+  landscape(scene,light);
+  scene.add(new THREE.HemisphereLight(0xdceaff, 0x988779, .22+.53*light.daylight));
+  const moon = new THREE.DirectionalLight(0xffebd6, 1.38*light.daylight); moon.position.set(-55, 25, 35); moon.castShadow=false;moon.shadow.mapSize.set(2048,2048);
   Object.assign(moon.shadow.camera,{left:-26,right:26,top:28,bottom:-28,near:1,far:120});
   moon.shadow.normalBias=.02;moon.shadow.bias=-.0003;scene.add(moon);
-  const fill = new THREE.DirectionalLight(0xffe4c5, .45); fill.position.set(20, 15, 30); scene.add(fill);
+  const fill = new THREE.DirectionalLight(0xffe4c5, .16+.16*light.daylight); fill.position.set(20, 15, 30); scene.add(fill);
   // A floor-local light supplies furniture shadows without upper floors blocking it.
   const interiorKey = new THREE.DirectionalLight(0xffecd1,.82);
-  interiorKey.castShadow=true;interiorKey.shadow.mapSize.set(2048,2048);
-  Object.assign(interiorKey.shadow.camera,{left:-20,right:20,top:18,bottom:-18,near:.3,far:18});
-  interiorKey.shadow.normalBias=.028;interiorKey.shadow.bias=-.0002;
+  interiorKey.castShadow=true;interiorKey.shadow.mapSize.set(quality.shadowSize,quality.shadowSize);
+  Object.assign(interiorKey.shadow.camera,{left:-20,right:20,top:18,bottom:-18,near:.3,far:46});
+  interiorKey.shadow.normalBias=.018;interiorKey.shadow.bias=-.0002;
   scene.add(interiorKey,interiorKey.target);
+  // Reposition the four active luminaire pools rather than keeping dozens of
+  // point lights alive on unoccupied levels. They light the actual circulation.
+  const lampPools=[[-12,-8],[12,-8],[-12,8],[12,8]].map(([x,z])=>{
+    const lamp=new THREE.PointLight(0xffdfae,0,12,2);scene.add(lamp);return {lamp,x,z};
+  });
   function lightFloor(floor){
-    const y=floorHeight(floor);interiorKey.position.set(-3,y+4.2,2);interiorKey.target.position.set(0,y,0);
+    const y=floorHeight(floor);interiorKey.position.set(-12,y+4.2,8);interiorKey.target.position.set(0,y,0);
     interiorKey.target.updateMatrixWorld();interiorKey.shadow.needsUpdate=true;
-    interiorKey.intensity=floor===61?1.45:.82;
+    interiorKey.intensity=floor===61?1.9*light.daylight+.12:.65+.90*light.daylight;
+    for(const {lamp,x,z} of lampPools){
+      lamp.position.set(x,y+(floor===61?.35:4.05),z);
+      lamp.intensity=floor===61?light.night*14:16+light.night*(floor===59?82:64);
+    }
   }
   lightFloor(60);
 
@@ -174,7 +185,7 @@ export function createWorld(scene) {
     const shadow=new THREE.Mesh(new THREE.PlaneGeometry(w,d),shadeMat);shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;group.add(shadow);
   }
   function cushioned(parent,mat,x,y,z,w,h,d){
-    const mesh=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,2,.075),mat);mesh.position.set(x,y,z);parent.add(mesh);
+    const mesh=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,3,.10),mat);mesh.position.set(x,y,z);parent.add(mesh);
   }
   function solid(floor, x, z, w, d) {
     colliders.push({ floor, minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
@@ -191,7 +202,7 @@ export function createWorld(scene) {
 
   function floorSlab(floor) {
     const y = floorHeight(floor);
-    const floorMat=floor===61?mat.slate:floor===60?mat.marble:mat.stone;
+    const floorMat=floor===61?mat.slate:floor===60?mat.marble:floor===59?mat.deck:mat.stone;
     if (floor === 58) {
       attachBox(root, mat.stone, 0, y - .25, 0, WIDTH, .50, DEPTH);
       attachBox(root, mat.deck, 0, y + .003, 0, VOID_X * 2, .026, VOID_Z * 2);
@@ -230,7 +241,8 @@ export function createWorld(scene) {
     if (floor < 61) {
       // Ceiling soffits, structural pillars, and continuous illuminated circulation.
       for (const z of [-10.4, 10.4]) {
-        attachBox(root, mat.ceiling, 0, y + 4.56, z, WIDTH - .4, .22, 4.5);
+        attachBox(root, floor===59?mat.slate:mat.ceiling, 0, y + 4.56, z, WIDTH - .4, .22, 4.5);
+        if(floor===59)for(let x=-15;x<=15;x+=.36)attachBox(root,mat.timber,x,y+4.41,z,.09,.15,4.4);
         for (let x = -12; x <= 12; x += 4) {
           attachBox(root, mat.trim, x, y + 4.43, z, 3.8, .06, .09);
           attachBox(root, mat.lamp, x, y + 4.39, z - .6, 2.1, .05, .13);
@@ -245,7 +257,7 @@ export function createWorld(scene) {
         }
       }
       for (const x of [-13, 13]) {
-        attachBox(root, mat.ceiling, x, y + 4.56, 0, 5.5, .22, 16.3);
+        attachBox(root, floor===59?mat.slate:mat.ceiling, x, y + 4.56, 0, 5.5, .22, 16.3);
         for(let z=-7.4;z<8;z+=1.5){
           attachBox(root,mat.timber,x,y+4.40,z,4.8,.10,.10);
           cylinder(root,mat.trim,x,y+4.33,z,.145,.055,.145,16);
@@ -272,6 +284,14 @@ export function createWorld(scene) {
   }
 
   LEVELS.forEach(floorSlab);
+  for(const z of [-5.16,5.16]){
+    attachBox(root,mat.bronze,0,4.60,z,14.1,.18,.15);
+    attachBox(root,mat.lamp,0,4.52,z,13.8,.025,.05);
+  }
+  for(const x of [-7.15,7.15]){
+    attachBox(root,mat.bronze,x,4.60,0,.15,.18,10.3);
+    attachBox(root,mat.lamp,x,4.52,0,.05,.025,10.0);
+  }
 
   // Tall core stays aligned vertically across the building.
   for (const floor of LEVELS) {
@@ -289,7 +309,7 @@ export function createWorld(scene) {
     signage(core, floor === 61 ? 'ROOF' : `${floor}F`, 0, 2.75, -.17, 1.9, .50);
     interactive(core, { id: `lift-${floor}`, kind: 'lift', label: 'エレベーター', floor, x: 0, z: -10.5, y });
     solid(floor, 0, -10.98, 3.8, 1.0);
-    const point = new THREE.PointLight(0xffd9b1, 20, 12, 2);
+    const point = new THREE.PointLight(0xffd9b1, 28+45*light.night, 12, 2);
     point.position.set(-5, y + 3.7, floor === 61 ? 9 : -8); root.add(point);
   }
 
@@ -305,13 +325,31 @@ export function createWorld(scene) {
   function bench(floor, id, x, z, yaw = 0) {
     const g = new THREE.Group(); g.rotation.y = yaw;
     contact(g,2.5,1.4);
-    attachBox(g,mat.timber,0,.36,0,1.88,.11,.69);
-    for(const x of [-.61,0,.61]){
-      cushioned(g,mat.fabric,x,.50,0,.60,.20,.68);
-      cushioned(g,mat.fabric,x,.81,.30,.60,.52,.16);
+    if(floor===59){
+      // Tailored lounge sofa: sculpted upholstery, wrapped arms, recessed plinth.
+      cushioned(g,mat.leather,0,.40,0,1.92,.26,.68);
+      for(const x of [-.59,0,.59]){
+        cushioned(g,mat.fabric,x,.57,-.015,.57,.16,.57);
+        cushioned(g,mat.fabric,x,.88,.25,.57,.51,.20);
+      }
+      for(const x of [-.92,.92])cushioned(g,mat.leather,x,.66,.02,.17,.42,.60);
+      attachBox(g,mat.bronze,0,.22,0,1.68,.065,.48);
+      for(const x of [-.70,.70])attachBox(g,mat.trim,x,.12,0,.12,.24,.49);
+    }else if(floor===61){
+      // Weatherproof timber slats and galvanized metal frames.
+      for(let i=0;i<6;i++)attachBox(g,mat.timber,0,.49,-.28+i*.095,1.88,.075,.079);
+      for(let i=0;i<4;i++)attachBox(g,mat.timber,0,.63+i*.095,.28,1.88,.077,.06);
+      for(const x of [-.72,.72]){
+        attachBox(g,mat.metal,x,.24,0,.08,.48,.56);
+        attachBox(g,mat.metal,x,.72,.30,.07,.47,.08);
+      }
+    }else{
+      // Low panoramic bench with continuous soft seat, unobstructed glass.
+      cushioned(g,mat.fabric,0,.49,0,1.86,.18,.60);
+      cushioned(g,mat.fabric,0,.71,.25,1.86,.30,.15);
+      attachBox(g,mat.timber,0,.35,0,1.91,.09,.64);
+      for(const x of [-.74,.74])attachBox(g,mat.bronze,x,.18,0,.07,.35,.51);
     }
-    for(const x of [-.76,.76])attachBox(g,mat.metal,x,.18,0,.07,.36,.53);
-    for(const x of [-.91,.91])cushioned(g,mat.timber,x,.65,.04,.08,.12,.59);
     interactive(g, { id, kind: 'seat', label: 'ベンチ', floor, x, z, seatHeight: .58 });
     solid(floor, x, z, 1.8, .65);
   }
@@ -335,16 +373,23 @@ export function createWorld(scene) {
     if(!inset){contact(g,1.3,1.3);
     cylinder(g, mat.pot, 0, .29, 0, .35, .58, .25,32);
     cylinder(g, mat.soil, 0, .58, 0, .32, .018);}
-    cylinder(g, mat.timber, 0, .97, 0, .035, 1.3);
-    const leafGeo=new THREE.SphereGeometry(1,12,8);
-    const leaves=new THREE.InstancedMesh(leafGeo,mat.leaf,150),dummy=new THREE.Object3D(),color=new THREE.Color();
-    for(let i=0;i<150;i++){
-      const a=rnd()*Math.PI*2,r=Math.sqrt(rnd())*.58,h=.86+rnd()*1.14;
-      dummy.position.set(Math.cos(a)*r,h,Math.sin(a)*r);
-      dummy.scale.set(.072+rnd()*.055,.009+rnd()*.012,.14+rnd()*.095);
-      dummy.rotation.set((rnd()-.5)*1.7,a,(rnd()-.5)*.9);
+    const trunk=cylinder(g,mat.timber,0,.98,0,.023,1.36,.049,12);trunk.rotation.z=.045;
+    const leafGeo=leafGeometry(),count=quality.leafCount;
+    const leaves=new THREE.InstancedMesh(leafGeo,mat.leaf,count),dummy=new THREE.Object3D(),color=new THREE.Color();
+    const branches=12;
+    for(let b=0;b<branches;b++){
+      const angle=b*2.399+rnd()*.45,h=.76+b*.094,r=.20+.36*Math.sin(b/branches*Math.PI);
+      const dx=Math.cos(angle)*r,dz=Math.sin(angle)*r;
+      const branch=cylinder(g,mat.timber,dx*.5,h+.13,dz*.5,.006,Math.hypot(r,.26),.014,8);
+      branch.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.26,dz).normalize());
+    }
+    for(let i=0;i<count;i++){
+      const b=i%branches,angle=b*2.399,h=.76+b*.094,r=.20+.36*Math.sin(b/branches*Math.PI),a=angle+(rnd()-.5)*1.8,t=.45+rnd()*.73;
+      dummy.position.set(Math.cos(a)*r*t,h+.22+rnd()*.27,Math.sin(a)*r*t);
+      const size=.15+rnd()*.17;dummy.scale.set(size*.65,size,size);
+      dummy.rotation.set((rnd()-.5)*1.2,-a+Math.PI/2,(rnd()-.5)*.95);
       dummy.updateMatrix();leaves.setMatrixAt(i,dummy.matrix);
-      color.setHSL(.23+rnd()*.12,.35+rnd()*.27,.48+rnd()*.22);leaves.setColorAt(i,color);
+      color.setHSL(.20+rnd()*.11,.36+rnd()*.27,.35+rnd()*.22);leaves.setColorAt(i,color);
     }
     leaves.computeBoundingSphere();g.add(leaves);
     g.position.set(x, floorHeight(floor), z); root.add(g); solid(floor, x, z, .70, .70);
@@ -381,10 +426,7 @@ export function createWorld(scene) {
   signage(cafe, 'SKY CAFE', 0, 2.23, .24, 2.7, .65);
   interactive(cafe, { id: 'cafe-counter', kind: 'cafe', label: 'カフェ', floor: 58, x: 9.7, z: -9.4 });
   solid(58, 9.7, -9.4, 5.9, 1.0);
-  const staff = new THREE.Group();
-  cylinder(staff, mat.trim, 0, .54, 0, .16, .95);
-  attachBox(staff, mat.cream, 0, 1.18, 0, .46, .56, .25);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 16, 12), mat.skin); head.position.y = 1.65; staff.add(head);
+  const staff = createPerson({staff:true});
   staff.position.set(9.4, 0, -10.6); root.add(staff);
 
   // A viewing panel and a compact retail counter suggest their actual room functions.
@@ -475,6 +517,47 @@ export function createWorld(scene) {
     attachBox(root,mat.lamp,x,15.073,z,.25,.018,.095);
   }
 
+  // Architecturally distinct finishes; preserve circulation and all interactive IDs.
+  // Garden: layered planters with low ornamental grasses, pebbled beds and warm timber seating.
+  for(const x of [-5,5]){
+    const g=new THREE.Group();g.position.set(x,0,0);root.add(g);
+    const gravel=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.045,1),mat.stone,180),d=new THREE.Object3D(),r=seededRandom(x+100);
+    for(let i=0;i<180;i++){d.position.set((r()-.5)*1.18,.55,(r()-.5)*2.36);d.scale.setScalar(.65+r()*.8);d.rotation.set(r(),r(),r());d.updateMatrix();gravel.setMatrixAt(i,d.matrix)}g.add(gravel);
+    for(const side of [-1,1])attachBox(g,mat.bronze,side*.74,.51,0,.035,.05,2.72);
+  }
+  // Restaurant banquettes gain upholstered backs and brass feet; café gets espresso machine detail.
+  for(const x of [-2.12,-1.72]){
+    cylinder(cafe,mat.metal,x,1.32,.42,.075,.16,.075,24);
+    const h=attachBox(cafe,mat.trim,x,1.28,.54,.052,.06,.23);h.rotation.y=.10;
+    cylinder(cafe,mat.ceramic,x,1.23,.48,.075,.10,.06,24);
+  }
+  for(const x of [-.5,0,.5])cylinder(cafe,mat.ceramic,x,1.30,.0,.095,.18,.065,24);
+  // 59F: dark timber ceiling and real pendant volumes as a contrast to the light observatory.
+  for(const z of [-8.3,8.3])for(const x of [-12,-8,8,12]){
+    cylinder(root,mat.bronze,x,8.9,z,.017,.95,.017,12);
+    cylinder(root,mat.bronze,x,8.42,z,.20,.23,.34,32);
+    cylinder(root,mat.lamp,x,8.292,z,.29,.024,.29,32);
+  }
+  // 60F: gallery soffit with long recessed channels and structural mullion caps.
+  for(const z of [-7.8,7.8]){
+    attachBox(root,mat.trim,0,14.53,z,30.7,.08,.24);
+    attachBox(root,mat.lamp,0,14.48,z,30.5,.023,.055);
+  }
+  // Roof: a visual landing-area marking on the west strip; the central safety void stays intact.
+  const pad=new THREE.Group();pad.position.set(-11.5,15.028,0);root.add(pad);
+  const marking=new THREE.MeshStandardMaterial({color:0xe2e5d9,roughness:.94});
+  const ring=new THREE.Mesh(new THREE.RingGeometry(3.31,3.42,96),marking);ring.rotation.x=-Math.PI/2;pad.add(ring);
+  for(const x of [-.63,.63])attachBox(pad,marking,x,.002,0,.24,.012,2.5);
+  attachBox(pad,marking,0,.002,0,1.34,.012,.24);
+  for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+    const x=Math.cos(angle)*3.68,z=Math.sin(angle)*3.68;
+    cylinder(pad,mat.trim,x,.035,z,.10,.07,.10,16);
+    cylinder(pad,mat.lamp,x,.077,z,.065,.02,.065,16);
+  }
+  // Flush parapet base gives the roof a structural edge without hiding the view.
+  for(const z of [-12.87,12.87])attachBox(root,mat.slate,0,15.13,z,31.8,.26,.22);
+  for(const x of [-15.87,15.87])attachBox(root,mat.slate,x,15.13,0,.22,.26,25.8);
+
   function walkable(floor, x, z) {
     if (!LEVELS.includes(floor) || !Number.isFinite(x) || !Number.isFinite(z)) return false;
     if (Math.abs(x) > WIDTH / 2 - .30 || Math.abs(z) > DEPTH / 2 - .30) return false;
@@ -497,6 +580,24 @@ export function createWorld(scene) {
     if (typeof state.broken === 'boolean') object.mesh.visible = !state.broken;
   }
 
+  // Combine stationary components within objects without merging interactive roots.
+  // Instance leaves and transparent contact shadows keep their original draw path.
+  for(const group of root.children.filter(o=>o.isGroup)){
+    const buckets=new Map();
+    for(const o of group.children){
+      if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material)||o.material.transparent)continue;
+      const key=o.material.uuid;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(o);
+    }
+    for(const same of buckets.values()){
+      if(same.length<3)continue;
+      const geometries=same.map(o=>{o.updateMatrix();const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();return g.applyMatrix4(o.matrix)});
+      const merged=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());if(!merged)continue;
+      const batch=new THREE.Mesh(merged,same[0].material);batch.name='object-detail-batch';
+      // Person templates share their source geometries, so never dispose those here.
+      for(const old of same)group.remove(old);
+      group.add(batch);
+    }
+  }
   const batches=new Map();
   for(const mesh of [...root.children]){
     if(!mesh.isMesh||mesh.isInstancedMesh||mesh.material.transparent||Array.isArray(mesh.material))continue;
@@ -516,5 +617,5 @@ export function createWorld(scene) {
     root.add(batch);
   }
   root.traverse(o=>{if(o.isMesh&&!o.material?.transparent){o.receiveShadow=true;o.castShadow=true}});
-  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:-2.26})[floor]??-1.18,pitch:floor===61?-.12:-.09}}, walkable, lightFloor, update() {}, setItem };
+  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.12:-.09}}, walkable, lightFloor, update() {}, setItem };
 }
