@@ -11,7 +11,7 @@ export function createSocketRoom({room=createRoom(),now=Date.now}={}){
       const session=sockets.get(socket);if(!session||typeof event.data!=='string'||event.data.length>8192)return;
       let message;try{message=JSON.parse(event.data)}catch{return}if(!message||typeof message!=='object')return;
       session.last=now();
-      switch(message.type){case 'pose':room.pose(id,message.value);break;case 'location':room.location(id,message.value);break;case 'action':send(socket,'actionResult',{requestId:message.value?.requestId,ok:false});break;case 'ping':room.touch(id);break;case 'leave':disconnect(socket);try{socket.close(1000,'left')}catch{}break}
+      switch(message.type){case 'action':send(socket,'actionResult',{requestId:message.value?.requestId,ok:false});break;case 'leave':disconnect(socket);try{socket.close(1000,'left')}catch{}break;default:room.update(id,message.type,message.value)}
     });
     socket.addEventListener('close',()=>disconnect(socket));socket.addEventListener('error',()=>disconnect(socket));
     send(socket,'welcome',{id});send(socket,'snapshot',room.snapshot());

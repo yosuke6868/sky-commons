@@ -1,11 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import {validCell} from './presence.mjs';
 
-const floors=new Set([58,59,60,61]);
+import {validFloor,floorHeight,spawnPose,WIDTH,DEPTH} from './layout.mjs';
 const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
 export function validPose(v){
-  return !!v&&floors.has(v.floor)&&finite(v.x,-16,16)&&finite(v.z,-13,13)&&
-    finite(v.y,(v.floor-58)*5-.1,(v.floor-58)*5+.1)&&finite(v.yaw,-10000,10000);
+  return !!v&&validFloor(v.floor)&&finite(v.x,-WIDTH/2,WIDTH/2)&&finite(v.z,-DEPTH/2,DEPTH/2)&&
+    finite(v.y,floorHeight(v.floor)-.1,floorHeight(v.floor)+.1)&&finite(v.yaw,-10000,10000);
 }
 export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
   const clients=new Map(),listeners=new Set();
@@ -24,7 +24,7 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
   function publish(){const s=snapshot();for(const listener of listeners)listener(s)}
   function join(){
     const used=new Set([...clients.values()].map(client=>client.number));let number=1;while(used.has(number))number++;
-    const id=makeId();clients.set(id,{id,number,seen:now(),pose:{x:-10,y:10,z:-8.4,yaw:-1.18,floor:60}});publish();return id;
+    const id=makeId();clients.set(id,{id,number,seen:now(),pose:spawnPose()});publish();return id;
   }
   function leave(id){if(!clients.delete(id))return false;publish();return true}
   function touch(id){const client=clients.get(id);if(!client)return false;client.seen=now();return true}
@@ -35,7 +35,7 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
   function location(id,value){
     if(value!==null&&!validCell(value)||!touch(id))return false;
     const c=clients.get(id),cell=value===null?null:{latCell:value.latCell,lonCell:value.lonCell};
-    if(JSON.stringify(c.cell??null)===JSON.stringify(cell))return true;c.cell=cell;publish();return true;
+    if((c.cell??null)===cell||(c.cell&&cell&&c.cell.latCell===cell.latCell&&c.cell.lonCell===cell.lonCell))return true;c.cell=cell;publish();return true;
   }
   function sweep(){
     const cutoff=now()-ttlMs,expired=[];
@@ -43,6 +43,15 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
     if(expired.length)publish();
     return expired;
   }
+  function update(id,type,value){
+    switch(type){
+      case 'pose':return pose(id,value);
+      case 'location':return location(id,value);
+      case 'ping':return touch(id);
+      case 'leave':return leave(id);
+      default:return false;
+    }
+  }
   function subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener)}
-  return {join,leave,touch,pose,location,sweep,snapshot,subscribe};
+  return {join,leave,touch,pose,location,update,sweep,snapshot,subscribe};
 }

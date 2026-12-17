@@ -233,6 +233,14 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     if(center)result.scene.position.add(new THREE.Vector3(...center));
   }}));
   tiles.manager.addHandler(/\.(gltf|glb)$/i,gltf);
+  function prepareModel(model){
+    model.traverse(o=>{
+      if(!o.isMesh)return;
+      for(const material of Array.isArray(o.material)?o.material:[o.material]){
+        if(material)patchMaterial(material,light,!!o.geometry?.attributes._batchid,northwest);
+      }
+    });
+  }
   const skylineModels=new Map();
   const districtOf=uri=>String(uri).match(/271(?:03|04|06|07|23|27|28)_[a-z-]+-ku/)?.[0];
   // The actual coarse outer skyline is independent of slow near-detail traversal.
@@ -247,7 +255,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     skyline.addEventListener('load-model',({scene:model,tile,url})=>{
       const id=districtOf(url)||districtOf(tile?.content?.uri);
       if(!id)return;
-      model.traverse(o=>{if(o.isMesh)for(const m of [].concat(o.material))if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid,northwest)});
+      prepareModel(model);
       skylineModels.set(id,model);
     });
     skyline.addEventListener('dispose-model',({scene:model})=>{for(const [id,m] of skylineModels)if(m===model)skylineModels.delete(id)});
@@ -305,7 +313,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   tiles.addEventListener('dispose-model',e=>{const id=e.tile?.content?.uri??e.scene?.uuid;residentModels.delete(id);visibleModels.delete(id)});
   let loaded=0,failed=0,ground=0,groundFailed=0;
   const report=()=>onStatus({loaded,failed,ground,groundFailed});
-  tiles.addEventListener('load-model',({scene:model,tile,url})=>{residentModels.add(tile?.content?.uri??model.uuid);model.userData.sourceTile=url;model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid,northwest)});loaded++;report()});
+  tiles.addEventListener('load-model',({scene:model,tile,url})=>{residentModels.add(tile?.content?.uri??model.uuid);model.userData.sourceTile=url;prepareModel(model);loaded++;report()});
   tiles.addEventListener('load-error',()=>{failed++;report()});
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
   const nightAtlas=createNightAtlas(scene,light);

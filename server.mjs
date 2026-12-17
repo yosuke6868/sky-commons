@@ -5,6 +5,7 @@ import { stat } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRoom } from './room.mjs';
+import {STATIC_FILES} from './static-files.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const defaultThree = resolve(root, 'node_modules/three');
@@ -43,8 +44,8 @@ function allowedStatic(path, threeRoot) {
     const file = resolve(threeRoot, rel);
     return file.startsWith(threeRoot + sep) ? file : null;
   }
-  if (!/^\/(?:[\w.-]+\.(?:html|css|mjs|js)|assets\/[\w./-]+\.(?:png|jpe?g|webp|b3dm|glb|gltf|json))$/.test(path) ||
-      path.split('/').includes('..') || /\/(?:server|room|room\.test)\.mjs$/.test(path)) return null;
+  if(!STATIC_FILES.includes(path.slice(1))&&path!=='/network.mjs'&&
+      (!/^\/assets\/[\w./-]+\.(?:png|jpe?g|webp|b3dm|glb|gltf|json)$/.test(path)||path.split('/').includes('..')))return null;
   const file = resolve(root, path.slice(1));
   return file.startsWith(root + sep) ? file : null;
 }
@@ -92,15 +93,11 @@ export function createServer({ room = createRoom(), threeRoot = defaultThree, sw
         if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'json required' });
         const data = await body(req);
         if (!data || typeof data.id !== 'string' || (!connections.has(data.id) || data.token !== sessionTokens.get(data.id))) return json(res, 404, { error: 'session' });
-        let ok = false;
-        if (data.type === 'pose') ok = room.pose(data.id, data.value);
-        else if (data.type === 'location') ok = room.location(data.id, data.value);
-        else if (data.type === 'ping') ok = room.touch(data.id);
-        else if (data.type === 'leave') {
+        const ok = room.update(data.id,data.type,data.value);
+        if (data.type === 'leave' && ok) {
           const stream = connections.get(data.id);
           connections.delete(data.id);
           sessionTokens.delete(data.id);
-          ok = room.leave(data.id);
           stream?.end();
         }
         return json(res, ok ? 200 : 400, ok ? { ok: true } : { error: 'invalid update' });
