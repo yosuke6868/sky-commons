@@ -23,6 +23,11 @@ export function stopLocationSharing(message=''){
 function decide(allow){
   if(decided)return;decided=true;
   if(consent.open)consent.close();
+  // Use the consent gesture itself, before geolocation can open a browser prompt.
+  // The view exists even if the renderer has not finished loading.
+  if(matchMedia('(pointer:fine) and (hover:hover)').matches){
+    try{document.getElementById('view').requestPointerLock?.()?.catch?.(()=>{})}catch{}
+  }
   if(!allow)return;
   // This explicit public-sharing consent is separate from the OS permission,
   // even if the browser has already granted access to location.

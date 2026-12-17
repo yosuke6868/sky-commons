@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer,createPerson} from './graphics.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
-import {createControls} from './controls.mjs';
+import {createControls} from './controls.mjs?v=18';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createOsakaCity} from './city-runtime.mjs';
 import {animatePerson} from './motion.mjs';
 import {createAmbience} from './ambience.mjs';
-import {createBeacons} from './beacons.mjs?v=17';
-import {attachLocationSender} from './location-entry.mjs?v=17';
+import {createBeacons} from './beacons.mjs?v=18';
+import {attachLocationSender} from './location-entry.mjs?v=18';
 
 const $=id=>document.getElementById(id);
 const view=$('view'), lift=$('lift'), consent=$('location-consent');
@@ -45,9 +45,7 @@ function updatePeers(dt){
 function applySnapshot(s){snapshot=s;beacons.update(s.locationCells||[]);$('connection').textContent=`● ${s.count}人`}
 const active=()=>!lift.open&&!consent.open;
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
-const hint=$('control-hint');
-function updateControlHint(locked){hint.textContent=locked?'WASD：移動　Esc：マウス解除':'WASD：移動　画面クリック：視点操作'}
-const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,onLockChange:updateControlHint});
+const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,lockTarget:view,autoLookOnEntry:desktop.matches});
 function resumeLook(dialog){dialog.close();if(desktop.matches)control.lock()}
 control.setView(world.spawnYaw,world.spawnPitch);
 const ray=new THREE.Raycaster(),focusPoint=new THREE.Vector2(0,0);
@@ -76,8 +74,8 @@ function poseState(){return {x:player.x,y:world.floorHeight(floor),z:player.z,ya
 function sendPose(){room?.sendPose(poseState())}
 function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
 addEventListener('resize',resize);resize();
-// Open the observation room as soon as the page is ready. Pointer lock is
-// acquired on the first canvas click (browser user-activation requirement).
+// Entry consent requests pointer lock; the controls also support immediate
+// hover look when the browser denies that request.
 room=connectRoom({onSnapshot:applySnapshot,onStatus(status){
   if(status!=='connected')beacons.update([]);
   if(status!=='connected')$('connection').textContent=({connecting:'接続中…',reconnecting:'再接続中…',error:'接続失敗・再読み込みしてください',closed:'オフライン'}[status]||status);

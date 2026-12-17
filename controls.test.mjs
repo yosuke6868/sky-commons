@@ -47,3 +47,18 @@ test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',
   fire(doc,'mousemove',{movementX:100,movementY:20});assert.equal(controls.yaw,unlockedYaw);
 
 });
+
+test('entry auto-look works without canvas click and Escape releases it; view-level lock remains supported',()=>{
+ const win=new Target(),doc=new Target(),canvas=new Target(),view=new Target(),stick=new Target(),knob=new Target();
+ globalThis.addEventListener=win.addEventListener.bind(win);globalThis.document=doc;doc.pointerLockElement=null;doc.exitPointerLock=()=>{doc.pointerLockElement=null;fire(doc,'pointerlockchange')};
+ let active=false;
+ const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction(){},lockTarget:view,autoLookOnEntry:true});
+ const move={target:canvas,movementX:100,movementY:20};
+ fire(doc,'mousemove',move);assert.equal(controls.yaw,0);
+ active=true;fire(doc,'mousemove',move);assert.equal(controls.yaw,-.3);
+ fire(win,'keydown',{code:'Escape'});fire(doc,'mousemove',move);assert.equal(controls.yaw,-.3);
+ view.allowLock=true;controls.lock();assert.equal(doc.pointerLockElement,view);
+ fire(doc,'mousemove',{target:view,movementX:100,movementY:0});assert.equal(controls.yaw,-.6);
+ fire(win,'keydown',{code:'Escape'});assert.equal(doc.pointerLockElement,null);
+ fire(doc,'mousemove',move);assert.equal(controls.yaw,-.6);
+});

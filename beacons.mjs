@@ -40,22 +40,26 @@ function updateLabel(group,names,distance){
   if(!ctx)return;
   const rowHeight=58,font='bold 42px system-ui, sans-serif';
   ctx.font=font;
-  canvas.width=Math.ceil(Math.max(...names.map(n=>ctx.measureText(n).width)))+28;
-  canvas.height=rowHeight*names.length+12;
+  canvas.width=Math.ceil(Math.max(...names.map(n=>ctx.measureText(n).width)))+36;
+  canvas.height=rowHeight*names.length+16;
+  ctx.fillStyle='rgba(6,15,28,.88)';
+  if(ctx.roundRect){ctx.beginPath();ctx.roundRect(0,0,canvas.width,canvas.height,14);ctx.fill()}
+  else ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.lineJoin='round';ctx.strokeStyle='#07111f';ctx.lineWidth=7;ctx.fillStyle='#ffffff';
+  ctx.lineJoin='round';ctx.strokeStyle='#07111f';ctx.lineWidth=3;ctx.fillStyle='#ffffff';
   names.forEach((name,i)=>{
-    const y=6+(i+.5)*rowHeight;
+    const y=8+(i+.5)*rowHeight;
     ctx.strokeText(name,canvas.width/2,y);ctx.fillText(name,canvas.width/2,y);
   });
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   const material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,fog:false,toneMapped:false});
-  const label=new THREE.Sprite(material);label.name='beacon player names';label.center.set(.5,0);
+  const label=new THREE.Sprite(material);label.name='beacon player names';label.center.set(-.12,0);label.renderOrder=5;
   // World-space label with approximately constant apparent size on screen.
   const units=Math.max(1,distance*.00070);
   label.scale.set(canvas.width*units,canvas.height*units,1);
-  // Anchor the text just above ground at the column foot, not at its tip.
-  label.position.y=Math.max(10,distance*.008);
+  // Lift distant labels just over the terrain skyline, keeping them by the foot.
+  // Offset horizontally so the light does not pass through the lettering.
+  label.position.y=Math.max(18,distance*(group.name==='distant direction beacon'?.04:.015));
   group.add(label);
 }
 export function createBeacons(scene){
