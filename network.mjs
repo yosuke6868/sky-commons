@@ -21,14 +21,14 @@ export function connectRoom({ onSnapshot = () => {}, onStatus = () => {} } = {})
       onStatus('reconnecting');
     }
   });
-  async function send(type, value, itemId) {
+  async function send(type, value) {
     const session = id, auth = token;
     if (!session || isClosed) return false;
     try {
       const res = await fetch('/api/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: session, token: auth, type, value, itemId }),
+        body: JSON.stringify({ id: session, token: auth, type, value }),
         keepalive: type === 'leave',
       });
       if (!res.ok && res.status === 404 && id === session && !isClosed) {
@@ -65,8 +65,6 @@ export function connectRoom({ onSnapshot = () => {}, onStatus = () => {} } = {})
   return {
     get id() { return id; },
     sendPose(value) { pendingPose = { ...value }; },
-    async sendAction(value,pose){if(pose&&!await send('pose',pose))return false;return send('action',value)},
-    sendItem(itemId, value) { return send('item', { ...value }, itemId); },
     close,
   };
 }

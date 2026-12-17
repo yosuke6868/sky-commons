@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,createPerson,leafGeometry} from './graphics.mjs';
 import {createWorld} from './world.mjs';
+import {animatePerson} from './motion.mjs';
 test('mobile defaults low, desktop tiers and explicit valid rendering overrides',()=>{
  assert.equal(graphicsPolicy({mobile:true}).name,'low');
  assert.equal(graphicsPolicy({memory:4}).name,'medium');
@@ -15,10 +16,18 @@ test('Osaka local time and explicit visual-only test presets',()=>{
  assert.equal(osakaLight(new Date('2026-12-17T13:00:00Z')).daylight,0);
  assert.equal(osakaLight(new Date('2026-12-17T13:00:00Z'),'day').daylight,1);
 });
-test('curved leaf topology and distinct avatar types preserve individual transforms',()=>{
+test('curved leaf topology and cloned player avatars preserve individual transforms',()=>{
  const g=leafGeometry();assert.equal(g.attributes.position.count,27);assert.equal(g.index.count,96);
- const a=createPerson(),b=createPerson(),c=createPerson({staff:true});a.position.x=3;
- assert.equal(b.position.x,0);assert.ok(c.children.length>a.children.length);
+ const a=createPerson(),b=createPerson();a.position.x=3;
+ assert.equal(b.position.x,0);assert.equal(b.children.length,a.children.length);
+});
+test('walking animation remains independent and returns to standing',()=>{
+ const a=createPerson(),b=createPerson();
+ for(let i=0;i<17;i++)animatePerson(a,3,.05);
+ assert.notEqual(a.getObjectByName('legL').rotation.x,0);
+ assert.ok(Math.abs(b.getObjectByName('legL').rotation.x)<1e-9);
+ for(let i=0;i<40;i++)animatePerson(a,0,.05);
+ assert.ok(Math.abs(a.getObjectByName('legL').rotation.x)<.001);
 });
 test('all floor transitions set configured shadow size and preserve interaction geometry in night scenes',()=>{
  const scene=new THREE.Scene(),world=createWorld(scene,{quality:graphicsPolicy({mobile:true}),light:osakaLight(new Date(),'night')});
