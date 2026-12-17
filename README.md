@@ -25,7 +25,7 @@ npm run dev
 
 ## 構成
 
-`world.mjs`：景観、建築、設備、床範囲。`controls.mjs`：入力。`main.mjs`：表示・操作統合。`room.mjs`：共有状態のみ。`network.mjs`：クライアント通信。`server.mjs`：ローカル通信・配信。既存ソースとの依存はThree.jsパッケージのみ。
+`world.mjs`：建築・設備の組み立て。材質は `world-materials.mjs`、造形は `world-primitives.mjs`。都市描画は `city.mjs`。階・初期座標は `layout.mjs` に集約し、移動・衝突は `movement.mjs`、他プレイヤー描画は `peers.mjs`。`controls.mjs`：入力。`main.mjs`：表示・操作統合。`room.mjs`：共有状態のみ。`network.mjs`：ローカルSSE通信、`network-worker.mjs`：公開WebSocket通信。両者は `room.mjs` の共通更新処理を使用。`server.mjs`：ローカル通信・配信。静的配信対象は `static-files.mjs` で共通管理。
 
 ## 検証
 

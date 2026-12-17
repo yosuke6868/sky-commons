@@ -1,19 +1,21 @@
 import * as THREE from 'three';
-import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer,createPerson} from './graphics.mjs';
+import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
 import {createControls} from './controls.mjs?v=18';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createOsakaCity} from './city-runtime.mjs';
-import {animatePerson} from './motion.mjs';
+import {createPeers} from './peers.mjs';
+import {ENTRY_FLOOR} from './layout.mjs';
+import {movePlayer} from './movement.mjs';
 import {createAmbience} from './ambience.mjs';
 import {createBeacons} from './beacons.mjs?v=18';
 import {attachLocationSender} from './location-entry.mjs?v=18';
 
 const $=id=>document.getElementById(id);
 const view=$('view'), lift=$('lift'), consent=$('location-consent');
-let renderer, room, floor=60, lastPose=0,snapshot={players:[],count:0};
+let renderer, room, floor=ENTRY_FLOOR, lastPose=0,snapshot={players:[],count:0};
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(62,1,.06,65000);scene.add(camera);
 const params=new URLSearchParams(location.search);
 const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory||4,cores:navigator.hardwareConcurrency||4,requested:params.get('quality')});
@@ -25,23 +27,7 @@ const city=createOsakaCity(scene,camera,renderer,{quality,light,onStatus(s){cons
 let visualRevision=0;
 const world=createWorld(scene,{quality,light,onVisualChange(){visualRevision++;renderer.shadowMap.needsUpdate=true}}),player=world.spawn(floor).clone();
 const pipeline=createRenderPipeline(renderer,scene,camera,quality,light),probes=createReflectionProbes(renderer,scene,quality);
-const remoteGroup=new THREE.Group();scene.add(remoteGroup);
-const remotes=new Map(),tempPosition=new THREE.Vector3();
-const beacons=createBeacons(scene),ambience=createAmbience();
-function updatePeers(dt){
-  const seen=new Set();
-  for(const p of snapshot.players){
-    if(p.id===room?.id)continue;seen.add(p.id);let g=remotes.get(p.id);
-    if(!g){g=createPerson();g.position.set(p.x,world.floorHeight(p.floor),p.z);remoteGroup.add(g);remotes.set(p.id,g);g.userData.floor=p.floor}
-    const oldX=g.position.x,oldZ=g.position.z;
-    tempPosition.set(p.x,world.floorHeight(p.floor),p.z);
-    if(g.userData.floor!==p.floor){g.position.copy(tempPosition);g.userData.floor=p.floor}else g.position.lerp(tempPosition,1-Math.exp(-dt*14));
-    const velocity=Math.min(4,Math.hypot(g.position.x-oldX,g.position.z-oldZ)/Math.max(dt,.001));
-    const delta=Math.atan2(Math.sin(p.yaw-g.rotation.y),Math.cos(p.yaw-g.rotation.y));g.rotation.y+=delta*(1-Math.exp(-dt*18));
-    g.position.y=world.floorHeight(p.floor)+animatePerson(g,velocity,dt);
-  }
-  for(const [id,g] of remotes)if(!seen.has(id)){remoteGroup.remove(g);remotes.delete(id)}
-}
+const peers=createPeers(scene),beacons=createBeacons(scene),ambience=createAmbience();
 function applySnapshot(s){snapshot=s;beacons.update(s.locationCells||[]);$('connection').textContent=`● ${s.count}人`}
 const active=()=>!lift.open&&!consent.open;
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
@@ -69,7 +55,7 @@ function setFloor(next){
   const v=world.viewForFloor(next);control.setView(v.yaw,v.pitch);sendPose();control.reset();
 }
 function interact(){if(findLift())openDialog(lift)}
-function move(dt){const m=control.move;if(!active()||(!m.x&&!m.z))return;const d=Math.max(1,Math.hypot(m.x,m.z)),speed=3.3;const dx=(Math.cos(control.yaw)*m.x-Math.sin(control.yaw)*m.z)*speed*dt/d,dz=(-Math.sin(control.yaw)*m.x-Math.cos(control.yaw)*m.z)*speed*dt/d;function allowed(x,z){if(!world.walkable(floor,x,z))return false;return !world.colliders.some(c=>c.floor===floor&&x>c.minX-.22&&x<c.maxX+.22&&z>c.minZ-.22&&z<c.maxZ+.22)}if(allowed(player.x+dx,player.z))player.x+=dx;if(allowed(player.x,player.z+dz))player.z+=dz}
+function move(dt){if(active())movePlayer(player,world.colliders,floor,control.move,control.yaw,dt)}
 function poseState(){return {x:player.x,y:world.floorHeight(floor),z:player.z,yaw:control.yaw,floor}}
 function sendPose(){room?.sendPose(poseState())}
 function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
@@ -77,7 +63,7 @@ addEventListener('resize',resize);resize();
 // Entry consent requests pointer lock; the controls also support immediate
 // hover look when the browser denies that request.
 room=connectRoom({onSnapshot:applySnapshot,onStatus(status){
-  if(status!=='connected')beacons.update([]);
+  if(status!=='connected'){snapshot={players:[],count:0};beacons.update([]);}
   if(status!=='connected')$('connection').textContent=({connecting:'接続中…',reconnecting:'再接続中…',error:'接続失敗・再読み込みしてください',closed:'オフライン'}[status]||status);
 }});
 $('action').addEventListener('click',interact);
@@ -111,7 +97,7 @@ function frame(now){
   if(now-lastPose>100){lastPose=now;sendPose()}
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
-  probes.update(now);updatePeers(dt);updateAction();pipeline.render(dt);
+  probes.update(now);peers.update(snapshot.players,room?.id,dt);updateAction();pipeline.render(dt);
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);

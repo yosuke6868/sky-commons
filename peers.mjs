@@ -1,0 +1,24 @@
+import * as THREE from 'three';
+import {createPerson} from './graphics.mjs';
+import {animatePerson} from './motion.mjs';
+import {floorHeight} from './layout.mjs';
+
+export function createPeers(scene){
+  const remoteGroup=new THREE.Group();scene.add(remoteGroup);
+  const remotes=new Map(),tempPosition=new THREE.Vector3();
+  function update(players,localId,dt){
+    const seen=new Set();
+    for(const p of players){
+      if(p.id===localId)continue;seen.add(p.id);let g=remotes.get(p.id);
+      if(!g){g=createPerson();g.position.set(p.x,floorHeight(p.floor),p.z);remoteGroup.add(g);remotes.set(p.id,g);g.userData.floor=p.floor}
+      const oldX=g.position.x,oldZ=g.position.z;
+      tempPosition.set(p.x,floorHeight(p.floor),p.z);
+      if(g.userData.floor!==p.floor){g.position.copy(tempPosition);g.userData.floor=p.floor}else g.position.lerp(tempPosition,1-Math.exp(-dt*14));
+      const velocity=Math.min(4,Math.hypot(g.position.x-oldX,g.position.z-oldZ)/Math.max(dt,.001));
+      const delta=Math.atan2(Math.sin(p.yaw-g.rotation.y),Math.cos(p.yaw-g.rotation.y));g.rotation.y+=delta*(1-Math.exp(-dt*18));
+      g.position.y=floorHeight(p.floor)+animatePerson(g,velocity,dt);
+    }
+    for(const [id,g] of remotes)if(!seen.has(id)){remoteGroup.remove(g);remotes.delete(id)}
+  }
+  return {update};
+}
