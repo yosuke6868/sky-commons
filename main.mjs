@@ -8,8 +8,8 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createOsakaCity} from './city-runtime.mjs';
 import {animatePerson} from './motion.mjs';
 import {createAmbience} from './ambience.mjs';
-import {createBeacons} from './beacons.mjs?v=16';
-import {attachLocationSender} from './location-entry.mjs?v=16';
+import {createBeacons} from './beacons.mjs?v=17';
+import {attachLocationSender} from './location-entry.mjs?v=17';
 
 const $=id=>document.getElementById(id);
 const view=$('view'), lift=$('lift'), consent=$('location-consent');
