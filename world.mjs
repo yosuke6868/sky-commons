@@ -514,13 +514,17 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     cylinder(g, mat.trim, 0, .045, 0, .34, .075);
     g.position.set(x, floorHeight(floor), z); root.add(g);
     solid(floor, x, z, 1.16, 1.16);
+    addCoffeeCup(PROP_BY_ID.get(`cup-${id}`));
+  }
+  function addCoffeeCup(spec) {
     const mug = new THREE.Group();
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(.10, .08, .14, 20, 1, true), mat.ceramic);
-    cup.position.y = .08; mug.add(cup);
-    cylinder(mug, mat.coffee, 0, .13, 0, .082, .01);
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(.051, .014, 8, 16), mat.ceramic);
-    handle.position.set(.12, .08, 0); mug.add(handle);
-    const spec=PROP_BY_ID.get(`cup-${id}`);interactive(mug, {id:spec.id,kind:'item',label:'コーヒーカップ',floor:spec.floor,x:spec.x,z:spec.z,y:spec.y});
+    const profile=[[0,.004],[.035,.004],[.045,.009],[.052,.024],[.057,.098],[.058,.104],[.052,.107],[.048,.101],[.044,.025],[.034,.015],[0,.015]].map(([x,y])=>new THREE.Vector2(x,y));
+    const cup = new THREE.Mesh(new THREE.LatheGeometry(profile,32),mat.ceramic);mug.add(cup);
+    const liquid=cylinder(mug, mat.coffee, 0, .091, 0, .049, .003);liquid.name='coffee-liquid';
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(.032,.008,10,20),mat.ceramic);
+    handle.scale.y=1.08;handle.position.set(.065,.058,0);mug.add(handle);
+    interactive(mug, {id:spec.id,kind:'item',label:'コーヒー',floor:spec.floor,x:spec.x,z:spec.z,y:spec.y});
+    mug.visible=!spec.order;
   }
   function plant(floor, x, z, inset=false) {
     const g = new THREE.Group(), rnd = seededRandom(Math.round((x + 30) * 120 + z * 23 + floor));
@@ -549,25 +553,9 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     g.position.set(x, floorHeight(floor), z); root.add(g); solid(floor, x, z, .70, .70);
     if(!inset&&(quality.name==='high'||(quality.name==='medium'&&x<0&&z<0)))replaceVisual(g,'potted_plant_02',.95,1.95,.95);
   }
-  // Original fictional exhibition props, away from the window and core.
-  for(const p of PROPS.filter(p=>p.type!=='cup')){
-    if(p.type==='stool'){const g=new THREE.Group();cushioned(g,mat.fabric,0,.30,0,.45,.15,.45);for(const x of [-.15,.15])for(const z of [-.15,.15])attachBox(g,mat.timber,x,.135,z,.075,.27,.075);interactive(g,{id:p.id,kind:'item',label:'ミニスツール',floor:p.floor,x:p.x,z:p.z,y:p.y});continue}
-    const stand=new THREE.Group();stand.position.set(p.x,floorHeight(p.floor),p.z);root.add(stand);
-    cylinder(stand,mat.metal,0,.44,0,.16,.84);
-    cylinder(stand,mat.trim,0,.855,0,.25,.08);
-    cylinder(stand,mat.trim,0,.035,0,.23,.07);
-    solid(p.floor,p.x,p.z,.40,.40);
-    const g=new THREE.Group();
-    if(p.type==='orb'){
-      const gem=new THREE.Mesh(new THREE.IcosahedronGeometry(.16,2),new THREE.MeshStandardMaterial({color:0x58b3ba,roughness:.25,metalness:.36,emissive:0x155d63,emissiveIntensity:.15}));
-      gem.position.y=.17;g.add(gem);
-      cylinder(g,mat.bronze,0,.02,0,.112,.04);
-    }else{
-      const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(.135,1),mat.ceramic);stone.position.y=.145;g.add(stone);
-      cylinder(g,mat.trim,0,.025,0,.095,.05);
-    }
-    interactive(g,{id:p.id,kind:'item',label:p.type==='orb'?'光のオブジェ':'展示用オブジェ',floor:p.floor,x:p.x,z:p.z,y:p.y});
-  }
+  // Ordinary seating: a coffee cup on a side table near the observatory bench.
+  table(60,'observatory-0',-8.6,-9.8);
+  for(const p of PROPS.filter(p=>p.order))addCoffeeCup(p);
   for (const z of [-3.4, 3.4]) for (const x of [-5.5, 5.5]) plant(58, x, z);
   for (const [i, x] of [-11.6, -8.8, 8.8, 11.6].entries()) {
     table(58, `cafe-${i}`, x, 8.1);
@@ -771,7 +759,8 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     }
     if (Number.isFinite(state.yaw)) object.mesh.rotation.y = state.yaw;
     if (Number.isFinite(state.roll)) object.mesh.rotation.z = state.roll;
-    if (typeof state.broken === 'boolean') object.mesh.visible = !state.broken;
+    if (typeof state.broken === 'boolean') object.mesh.visible = !state.broken&&!state.inactive;
+    const liquid=object.mesh.getObjectByName('coffee-liquid');if(liquid)liquid.visible=!state.drunk;
   }
 
   // Combine stationary components within objects without merging interactive roots.

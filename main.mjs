@@ -54,7 +54,6 @@ function applySnapshot(s){
     if(!prev.broken&&next.broken)audio.play('break',distance);
     else if(prev.moving&&!next.moving)audio.play('land',distance);
     else if(!prev.moving&&next.moving)audio.play('throw',distance);
-    if(!prev.effect&&next.effect)audio.play('effect',distance);
   }
   snapshot=s;$('connection').textContent=`● ${s.count}人`;
   held=null;
@@ -68,7 +67,7 @@ function updateItems(dt,now){
     const state=snapshot.items[id]||originalItems.get(id);if(!state)continue;
     const a=1-Math.exp(-dt*22),p=i.mesh.position;
     if(state.owner&&state.owner===room?.id){
-      tempPosition.set(.27,-.35,-.78).applyQuaternion(camera.quaternion).add(camera.position);
+      hands.itemPosition(tempPosition);
     }else tempPosition.set(state.x,state.y,state.z);
     if(state.broken||i.floor!==state.floor||p.distanceTo(tempPosition)>3)p.copy(tempPosition);
     else p.lerp(tempPosition,a);
@@ -78,38 +77,68 @@ function updateItems(dt,now){
   sandboxVisuals.update(visualStates,now/1000);
 }
 async function doProp(kind,i){
-  if(!active()||!i||actionPending)return false;
+  if(!active()||(!i&&kind!=='order')||actionPending)return false;
   if(!room?.id){showNotice('接続後に操作できます');return false}
   actionPending=true;
-  const motion={take:'reach',place:'release',throw:'throw',effect:'effect'}[kind];
+  const motion={take:'reach',place:'release',throw:'throw',drink:'drink',order:'reach'}[kind];
   signalMotion(motion);
   try{
-    const ok=await room.sendAction({kind,itemId:i.id},poseState());
+    if(kind==='throw'){await new Promise(resolve=>setTimeout(resolve,180));if(!active()||held?.id!==i.id)return false}
+    const ok=await room.sendAction({kind,itemId:i?.id},poseState());
     if(!ok)showNotice('今は操作できません');
     return ok;
   }finally{actionPending=false}
 }
 function throwHeld(){if(held)void doProp('throw',held)}
-function toggleEffect(){if(held&&PROP_BY_ID.get(held.id)?.type==='orb')void doProp('effect',held)}
+function drinkHeld(){if(held&&!snapshot.items[held.id]?.drunk)void doProp('drink',held)}
 const active=()=>entered&&!help.open&&!lift.open&&!cafe.open&&!welcome.open;
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 const hint=$('control-hint');
-function updateControlHint(locked){hint.textContent=locked?'WASD：移動　E：設備　M：メニュー　Esc：マウス解除':'WASD：移動　E：設備　M：メニュー　画面クリック：視点操作'}
-const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,onMenu:()=>openDialog(help),onThrow:throwHeld,onEffect:toggleEffect,onLockChange:updateControlHint});
+function updateControlHint(locked){hint.textContent=locked?'WASD：移動　E：表示中の操作　M：メニュー　Esc：マウス解除':'WASD：移動　E：表示中の操作　M：メニュー　画面クリック：視点操作'}
+const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,onMenu:()=>openDialog(help),onThrow:throwHeld,onDrink:drinkHeld,onLockChange:updateControlHint});
 function resumeLook(dialog){dialog.close();if(desktop.matches)control.lock()}
 control.setView(world.spawnYaw,world.spawnPitch);
-const ray=new THREE.Raycaster();const focusPoint=new THREE.Vector2(0,0);let focus=null;
+const ray=new THREE.Raycaster();const focusPoint=new THREE.Vector2(0,0),focusOffset=new THREE.Vector3();let focus=null;
 function showNotice(message){$('notice').textContent=message;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',2200)}
 function openDialog(dialog){control.reset();if(!dialog.open)dialog.showModal();control.unlock()}
-function findFocus(){if(!active()||seated||held||served)return null;ray.setFromCamera(focusPoint,camera);const candidates=world.interactables.filter(i=>i.floor===floor&&i.mesh.visible&&!snapshot.items[i.id]?.owner&&!snapshot.items[i.id]?.moving);let best=null,dist=3.4;for(const i of candidates){const hits=ray.intersectObject(i.mesh,true);if(hits.length&&hits[0].distance<dist){dist=hits[0].distance;best=i}}return best}
-function updateAction(){focus=findFocus();const action=$('action');let text=seated?'立つ':served?'飲む':held?'置く':focus?({seat:'座る',lift:'使う',cafe:'注文する',item:'取る'}[focus.kind]||focus.label):'';action.hidden=!active()||!text;const label=text&&desktop.matches?text+' [E]':text;if(action.textContent!==label)action.textContent=label;const mobileActions=$('held-actions');mobileActions.hidden=!active()||!held||desktop.matches;$('effect-button').hidden=PROP_BY_ID.get(held?.id)?.type!=='orb';$('effect-button').textContent=snapshot.items[held?.id]?.effect?'演出停止':'演出'}
+function findFocus(){
+  if(!active()||seated||held||served)return null;
+  ray.setFromCamera(focusPoint,camera);
+  const candidates=world.interactables.filter(i=>i.floor===floor&&i.mesh.visible&&!snapshot.items[i.id]?.owner&&!snapshot.items[i.id]?.moving);
+  let best=null,dist=3.4,near=null,nearScore=Infinity;
+  for(const i of candidates){
+    const hits=ray.intersectObject(i.mesh,true);
+    if(hits.length&&hits[0].distance<dist){dist=hits[0].distance;best=i}
+    if(i.kind!=='item')continue;
+    focusOffset.copy(i.mesh.position).sub(camera.position);
+    focusOffset.y+=.055;
+    const range=focusOffset.length(),angle=focusOffset.angleTo(ray.ray.direction);
+    // Give small nearby props a forgiving aim zone, without a permanent crosshair.
+    if(range<=2.5&&angle<.44&&angle+.035*range<nearScore){nearScore=angle+.035*range;near=i}
+  }
+  return best||near;
+}
+function updateAction(){
+  focus=findFocus();const action=$('action'),pc=desktop.matches;
+  const key=(name,k)=>pc?name+' ['+k+']':name;
+  const text=seated?key('立つ','E'):served?key('飲む','E'):held?key(held.label+'を置く','E'):
+    focus?key(focus.label+'：'+({seat:'座る',lift:'使う',cafe:'注文する',item:'取る'}[focus.kind]||'操作'),'E'):'';
+  action.hidden=!active()||!text;
+  if(action.textContent!==text)action.textContent=text;
+  $('held-actions').hidden=!active()||!held;
+  const canDrink=held&&!snapshot.items[held.id]?.drunk;
+  $('drink-button').hidden=!canDrink;
+  const throwLabel=key('投げる','F'),drinkLabel=key('飲む','R');
+  if($('throw-button').textContent!==throwLabel)$('throw-button').textContent=throwLabel;
+  if($('drink-button').textContent!==drinkLabel)$('drink-button').textContent=drinkLabel;
+}
 function setFloor(next){floor=next;probes.select(next);world.lightFloor(next);renderer.shadowMap.needsUpdate=true;player.copy(world.spawn(next));seated=false;held=null;served=false;gesture='idle';gestureUntil=0;$('floor').textContent=next===61?'屋上':`${next}F`;const v=world.viewForFloor(next);control.setView(v.yaw,v.pitch);sendPose();control.reset()}
 function interact(){
   if(!active()||actionPending)return;
   if(seated){seated=false;if(seatReturn)player.copy(seatReturn);seatReturn=null;signalMotion('stand');return}
   if(served){served=false;signalMotion('drink');showNotice('コーヒーを飲んだ');return}
   if(held){void doProp('place',held);return}
-  const i=focus||findFocus();if(!i)return;
+  const i=findFocus();if(!i)return;
   if(i.kind==='seat'){seatReturn=player.clone();seated=true;player.x=i.mesh.position.x;player.z=i.mesh.position.z;control.setView(i.mesh.rotation.y||0);signalMotion('sit')}
   else if(i.kind==='lift')openDialog(lift);
   else if(i.kind==='cafe')openDialog(cafe);
@@ -133,10 +162,10 @@ $('enter').addEventListener('click',()=>{
   control.reset();if(desktop.matches)control.lock();
 });
 $('menu').addEventListener('click',()=>openDialog(help));$('resume').addEventListener('click',()=>resumeLook(help));$('leave').addEventListener('click',()=>{room?.close();location.reload()});
-$('action').addEventListener('click',interact);$('throw-button').addEventListener('click',throwHeld);$('effect-button').addEventListener('click',toggleEffect);
+$('action').addEventListener('click',interact);$('throw-button').addEventListener('click',throwHeld);$('drink-button').addEventListener('click',drinkHeld);
 $('cancel-lift').addEventListener('click',()=>resumeLook(lift));
 for(const button of lift.querySelectorAll('[data-floor]'))button.addEventListener('click',()=>{setFloor(Number(button.dataset.floor));resumeLook(lift)});
-$('cancel-cafe').addEventListener('click',()=>resumeLook(cafe));$('coffee').addEventListener('click',()=>{served=true;signalMotion('reach');resumeLook(cafe);showNotice('コーヒーを受け取った')});
+$('cancel-cafe').addEventListener('click',()=>resumeLook(cafe));$('coffee').addEventListener('click',()=>{resumeLook(cafe);void doProp('order',null).then(ok=>{if(ok)showNotice('コーヒーを受け取った')})});
 addEventListener('pagehide',()=>room?.close());welcome.showModal();
 let last=performance.now(),probeRevision=0;
 function frame(now){
@@ -147,7 +176,7 @@ function frame(now){
   camera.position.set(player.x,player.y+eyeHeight,player.z);
   camera.rotation.order='YXZ';camera.rotation.set(control.pitch,control.yaw,0);
   camera.updateMatrixWorld();
-  updateItems(dt,now);hands.update({gesture:currentGesture(),gestureSeq,held:!!held,served},dt);
+  hands.update({gesture:currentGesture(),gestureSeq,held:!!held,served},dt);updateItems(dt,now);
   if(entered&&now-lastPose>100){lastPose=now;sendPose()}
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
