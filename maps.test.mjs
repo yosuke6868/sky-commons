@@ -26,3 +26,16 @@ test('beacon coordinates follow active tower rather than Osaka',()=>{
  assert.ok(beaconPlacement(cell).far);
  assert.equal(beaconPlacement(cell,{lat:35.65,lon:139.74,height:250}).far,false);
 });
+
+test('final seven-tower order preserves the agreed direct cycle and shared presence',()=>{
+ const expected=['osaka','tokyo-tower','lotte-world-tower','azabudai','landmark-tower','shinyokohama-prince','sunshine60'];
+ assert.deepEqual(MAPS.map(m=>m.id),expected);
+ const room=createRoom(),cell=locationCell(35.6,139.7),id=room.join('osaka'),peer=room.join('osaka');room.location(id,cell);
+ let map=DEFAULT_MAP;for(let step=0;step<expected.length*2;step++){
+  map=nextMap(map.id);assert.ok(room.pose(id,{...map.spawnPose(),mapId:map.id}));
+  const s=room.snapshotFor(id);assert.equal(s.mapId,map.id);assert.equal(s.total,2);assert.equal(s.players.find(p=>p.id===id).name,'player1');
+  assert.equal(s.mapCounts[map.id],map.id==='osaka'?2:1);assert.deepEqual(s.locationCells,[{...cell,names:['player1']}]);
+  assert.equal(room.snapshotFor(peer).players.some(p=>p.id===id),map.id==='osaka');
+ }
+ assert.equal(map.id,'osaka');room.location(id,null);assert.deepEqual(room.snapshotFor(peer).locationCells,[]);
+});

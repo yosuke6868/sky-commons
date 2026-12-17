@@ -14,8 +14,8 @@ function fire(target,type,props={}){const event=new Event(type,{cancelable:true}
 test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',()=>{
   const win=new Target(),doc=new Target(),canvas=new Target(),stick=new Target(),knob=new Target();
   globalThis.addEventListener=win.addEventListener.bind(win);globalThis.document=doc;doc.pointerLockElement=null;doc.exitPointerLock=()=>{doc.pointerLockElement=null;fire(doc,'pointerlockchange')};
-  let active=true,actions=0,locked=false;
-  const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction:()=>actions++,onLockChange:value=>locked=value});
+  let active=true,actions=0,locked=false,time=0;
+  const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction:()=>actions++,onLockChange:value=>locked=value,now:()=>time});
   const mouse={pointerId:1,pointerType:'mouse',button:0,buttons:1,clientX:100,clientY:100};
   fire(canvas,'pointermove',mouse);assert.equal(controls.yaw,0);
   fire(canvas,'pointerdown',mouse);assert.ok(canvas.hasPointerCapture(1));
@@ -38,6 +38,7 @@ test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',
   // remain independent of pointer lock and modal opening restores the cursor.
   canvas.allowLock=true;controls.lock();assert.equal(locked,true);
   const yaw=controls.yaw;
+  fire(doc,'mousemove',{movementX:120,movementY:80});assert.equal(controls.yaw,yaw);time+=121;
   fire(doc,'mousemove',{movementX:100,movementY:20});
   assert.ok(Math.abs(controls.yaw-yaw+.3)<1e-9);
   fire(win,'keydown',{code:'KeyE',target:button});assert.equal(actions,2);
@@ -51,13 +52,16 @@ test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',
 test('entry auto-look works without canvas click and Escape releases it; view-level lock remains supported',()=>{
  const win=new Target(),doc=new Target(),canvas=new Target(),view=new Target(),stick=new Target(),knob=new Target();
  globalThis.addEventListener=win.addEventListener.bind(win);globalThis.document=doc;doc.pointerLockElement=null;doc.exitPointerLock=()=>{doc.pointerLockElement=null;fire(doc,'pointerlockchange')};
- let active=false;
- const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction(){},lockTarget:view,autoLookOnEntry:true});
+ let active=false,time=0;
+ const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction(){},lockTarget:view,autoLookOnEntry:true,now:()=>time});
  const move={target:canvas,movementX:100,movementY:20};
  fire(doc,'mousemove',move);assert.equal(controls.yaw,0);
  active=true;fire(doc,'mousemove',move);assert.equal(controls.yaw,-.3);
  fire(win,'keydown',{code:'Escape'});fire(doc,'mousemove',move);assert.equal(controls.yaw,-.3);
- view.allowLock=true;controls.lock();assert.equal(doc.pointerLockElement,view);
+ // A browser may change pointerLockElement before dispatching pointerlockchange.
+ doc.pointerLockElement=view;fire(doc,'mousemove',{target:view,movementX:-153,movementY:-228});assert.equal(controls.yaw,-.3);
+ doc.pointerLockElement=null;view.allowLock=true;controls.lock();assert.equal(doc.pointerLockElement,view);
+ fire(doc,'mousemove',{target:view,movementX:100,movementY:100});assert.equal(controls.yaw,-.3);time+=121;
  fire(doc,'mousemove',{target:view,movementX:100,movementY:0});assert.equal(controls.yaw,-.6);
  fire(win,'keydown',{code:'Escape'});assert.equal(doc.pointerLockElement,null);
  fire(doc,'mousemove',move);assert.equal(controls.yaw,-.6);

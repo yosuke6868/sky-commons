@@ -3,7 +3,7 @@ import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './g
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
 import {createTokyoWorld} from './tokyo-world.mjs';
-import {createControls} from './controls.mjs?v=20';
+import {createControls} from './controls.mjs?v=25';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs';
@@ -24,7 +24,7 @@ const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memo
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 document.documentElement.dataset.quality=quality.name;
 try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:quality.name==='high'?'high-performance':'default'});configureRenderer(renderer,quality);view.append(renderer.domElement)}catch(e){$('connection').textContent='3D描画を開始できません';throw e}
-const pmrem=new THREE.PMREMGenerator(renderer),environment=new RoomEnvironment(),environmentTarget=pmrem.fromScene(environment,.06);
+const pmrem=new THREE.PMREMGenerator(renderer),environment=new RoomEnvironment(),environmentTarget=pmrem.fromScene(environment,.04);
 environment.dispose();pmrem.dispose();
 
 function creditsFor(target,s={loaded:0,ground:0,failed:0}){
