@@ -84,6 +84,29 @@ function materials(quality,onVisualChange) {
     pot: m(0x4e514f, .85), ceramic: m(0xe8dfd0, .27),
     coffee: m(0x4b2d1a, .3), skin: m(0xc79882, .8)
   };
+  // One north-west bay: honed limestone, restrained glazing, and anodised aluminium.
+  result.nwStone=result.stone.clone();result.nwStone.name="60F NW honed stone";
+  result.nwStone.color.setHex(0xd2cabe);
+  result.nwStone.roughness=.57;
+  result.nwStone.envMapIntensity=.32;
+  result.nwStone.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 nwPosition;\n'+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nnwPosition=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader='varying vec3 nwPosition;\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      vec2 tile=nwPosition.xz/vec2(.9,.6);
+      tile.x+=mod(floor(tile.y),2.)*.5;
+      vec2 edge=min(fract(tile),1.-fract(tile)), aa=max(fwidth(tile),vec2(.001));
+      float joint=1.-smoothstep(.006,.006+max(aa.x,aa.y),min(edge.x,edge.y));
+      float tone=fract(sin(dot(floor(tile),vec2(17.17,91.41)))*43758.5);
+      diffuseColor.rgb*=mix(.91,1.06,tone)*(1.-.29*joint);
+    `);
+  };
+  result.nwFrame=m(0x45494b,.43,.70);result.nwFrame.envMapIntensity=.48;result.nwFrame.name="60F NW aluminium";
+  result.nwGasket=m(0x171a1b,.88,0);result.nwGasket.name="60F NW gasket";
+  result.nwGlass=new THREE.MeshPhysicalMaterial({color:0xc1d6dc,transparent:true,opacity:.027,
+    roughness:.20,metalness:0,side:THREE.DoubleSide,depthWrite:false,envMapIntensity:.10});
   // Local CC0 photograph-derived PBR sets. Keep the original procedural texture
   // as a fallback until each complete set is ready; no remote runtime dependency.
   if(globalThis.document){
@@ -102,6 +125,7 @@ function materials(quality,onVisualChange) {
       }).catch(e=>console.warn('PBR fallback',key,e));
     };
     apply(result.stone,'stone',0xe3ded3,.48);
+    apply(result.nwStone,'stone',0xd2cabe,.22);
     apply(result.marble,'marble',0xf8f5e9,.20);
     apply(result.deck,'wood',0xd7ae83,.66);
     apply(result.timber,'wood',0xb38b65,.42);
@@ -239,9 +263,15 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     } else {
       const longWidth = WIDTH, strip = (DEPTH - VOID_Z * 2) / 2;
       const side = (WIDTH - VOID_X * 2) / 2;
-      attachBox(root, floorMat, 0, y - .26, -VOID_Z - strip / 2, longWidth, .5, strip);
+      if(floor===60){
+        attachBox(root,mat.nwStone,-WIDTH/4,y-.26,-VOID_Z-strip/2,WIDTH/2,.5,strip);
+        attachBox(root,floorMat,WIDTH/4,y-.26,-VOID_Z-strip/2,WIDTH/2,.5,strip);
+      }else attachBox(root, floorMat, 0, y - .26, -VOID_Z - strip / 2, longWidth, .5, strip);
       attachBox(root, floorMat, 0, y - .26, VOID_Z + strip / 2, longWidth, .5, strip);
-      attachBox(root, floorMat, -VOID_X - side / 2, y - .26, 0, side, .5, VOID_Z * 2);
+      if(floor===60){
+        attachBox(root,mat.nwStone,-VOID_X-side/2,y-.26,-VOID_Z/2,side,.5,VOID_Z);
+        attachBox(root,floorMat,-VOID_X-side/2,y-.26,VOID_Z/2,side,.5,VOID_Z);
+      }else attachBox(root, floorMat, -VOID_X - side / 2, y - .26, 0, side, .5, VOID_Z * 2);
       attachBox(root, floorMat, VOID_X + side / 2, y - .26, 0, side, .5, VOID_Z * 2);
       // Inner glass railing with brushed metal edges.
       for (const z of [-VOID_Z, VOID_Z]) {
@@ -256,17 +286,38 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
       }
     }
     const wallH = floor === 61 ? 1.35 : 4.68;
+    function clearPane(x,z,w,rotation){
+      const pane=new THREE.Mesh(new THREE.PlaneGeometry(w,wallH),mat.nwGlass);
+      pane.position.set(x,y+wallH/2,z);pane.rotation.y=rotation;
+      pane.name='60F north-west clear glazing';root.add(pane);
+    }
     for (const z of [-DEPTH / 2, DEPTH / 2]) {
-      attachBox(root, mat.glass, 0, y + wallH / 2, z, WIDTH - .2, wallH, .055);
+      const nw=floor===60&&z<0;
+      if(nw){
+        clearPane(-WIDTH/4+.05,z,WIDTH/2-.1,0);
+        attachBox(root,mat.glass,WIDTH/4-.05,y+wallH/2,z,WIDTH/2-.1,wallH,.055);
+        attachBox(root,mat.nwFrame,-WIDTH/4,y+.045,z,WIDTH/2,.09,.25);
+      }else attachBox(root, mat.glass, 0, y + wallH / 2, z, WIDTH - .2, wallH, .055);
       attachBox(root, mat.trim, 0, y + wallH, z, WIDTH, .085, .14);
       for (let x = -WIDTH / 2; x <= WIDTH / 2; x += WIDTH / 8)
-        attachBox(root, mat.trim, x, y + wallH / 2, z, .075, wallH, .16);
+        if(nw&&x<0){
+          attachBox(root,mat.nwFrame,x,y+wallH/2,z+.04,.095,wallH,.22);
+          for(const dx of [-.057,.057])attachBox(root,mat.nwGasket,x+dx,y+wallH/2,z+.10,.018,wallH,.045);
+        }else attachBox(root, mat.trim, x, y + wallH / 2, z, .075, wallH, .16);
     }
     for (const x of [-WIDTH / 2, WIDTH / 2]) {
-      attachBox(root, mat.glass, x, y + wallH / 2, 0, .055, wallH, DEPTH - .2);
+      const nw=floor===60&&x<0;
+      if(nw){
+        clearPane(x,-DEPTH/4+.05,DEPTH/2-.1,Math.PI/2);
+        attachBox(root,mat.glass,x,y+wallH/2,DEPTH/4-.05,.055,wallH,DEPTH/2-.1);
+        attachBox(root,mat.nwFrame,x,y+.045,-DEPTH/4,.25,.09,DEPTH/2);
+      }else attachBox(root, mat.glass, x, y + wallH / 2, 0, .055, wallH, DEPTH - .2);
       attachBox(root, mat.trim, x, y + wallH, 0, .14, .085, DEPTH);
       for (let z = -DEPTH / 2; z <= DEPTH / 2; z += DEPTH / 6)
-        attachBox(root, mat.trim, x, y + wallH / 2, z, .13, wallH, .075);
+        if(nw&&z<0){
+          attachBox(root,mat.nwFrame,x+.04,y+wallH/2,z,.22,wallH,.095);
+          for(const dz of [-.057,.057])attachBox(root,mat.nwGasket,x+.10,y+wallH/2,z+dz,.045,wallH,.018);
+        }else attachBox(root, mat.trim, x, y + wallH / 2, z, .13, wallH, .075);
     }
     if (floor < 61) {
       // Ceiling soffits, structural pillars, and continuous illuminated circulation.

@@ -8,7 +8,7 @@ import {earthToLocal,ecef,SITE,tileX,tileY,tileLat,tileLon} from './geo.mjs';
 const GSI='https://cyberjapandata.gsi.go.jp/xyz';
 const matrix=earthToLocal();
 function point(x,y,z,h){return ecef(tileLat(y,z),tileLon(x,z),h).applyMatrix4(matrix)}
-function patchMaterial(material,light,hasBatch){
+function patchMaterial(material,light,hasBatch,northwest){
   if(material.userData.osaka)return;
   material.userData.osaka=true;
   const facade=!material.map;
@@ -16,10 +16,13 @@ function patchMaterial(material,light,hasBatch){
     shader.vertexShader='varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+(hasBatch?'attribute float _batchid;\n':'')+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvOsaka=(modelMatrix*vec4(transformed,1.0)).xyz; vOsakaNormal=normalize(mat3(modelMatrix)*normal); vBuilding='+(hasBatch?'_batchid':'0.0')+';');
     shader.uniforms.osakaDaylight={value:light.daylight};
-    shader.fragmentShader='uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+shader.fragmentShader;
+    shader.uniforms.northwest=northwest;
+    shader.fragmentShader='uniform float northwest; uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       // The fictional occupied tower replaces only the overlapping upper portion of the surveyed tower.
       if(abs(vOsaka.x)<100.0 && abs(vOsaka.z)<100.0 && vOsaka.y>-65.0) discard;
+      // Blend on world coordinates, never on screen coordinates.
+      float nw=northwest*smoothstep(0.,450.,-vOsaka.x)*smoothstep(0.,450.,-vOsaka.z);
       ${facade?`
       // Stable per-feature variations: retain surveyed footprints and roof heights.
       float buildingSeed=fract(sin(vBuilding*19.297+7.93)*43758.5453);
@@ -29,7 +32,10 @@ function patchMaterial(material,light,hasBatch){
       if(type>.78)palette=mix(vec3(.42,.29,.22),vec3(.79,.68,.56),buildingSeed);
       float grain=fract(sin(dot(floor(vOsaka.xz*3.)+floor(vOsaka.y*3.),vec2(12.9898,78.233)))*43758.5453);
       float grainFade=1.-smoothstep(.1,.8,length(fwidth(vOsaka)));
-      diffuseColor.rgb*=palette*(.92+.12*grain*grainFade);
+      vec3 masonry=mix(vec3(.31,.35,.37),vec3(.77,.70,.60),buildingSeed);
+      if(type<.23)masonry=mix(vec3(.18,.25,.28),vec3(.35,.45,.48),buildingSeed);
+      if(type>.78)masonry=mix(vec3(.33,.24,.19),vec3(.65,.49,.38),buildingSeed);
+      diffuseColor.rgb*=mix(palette,masonry,nw)*(.92+.12*grain*grainFade);
       if(abs(vOsakaNormal.y)>.65){
         vec2 roof=fract(vOsaka.xz/(2.3+type*4.));
         float seams=1.-smoothstep(.018,.07,min(min(roof.x,1.-roof.x),min(roof.y,1.-roof.y)));
@@ -50,7 +56,9 @@ function patchMaterial(material,light,hasBatch){
         float lintel=smoothstep(.88,.95,grid.y)*(1.-smoothstep(.12,.65,aa.y));
         diffuseColor.rgb*=1.-lintel*.19;
         w=mix(w,mix(.27,.59,1.-step(.23,type)),smoothstep(.12,.50,max(aa.x,aa.y)));
-        diffuseColor.rgb=mix(diffuseColor.rgb,glass,w*.88);
+        float recess=smoothstep(.045,.12,min(grid.x,1.-grid.x))*smoothstep(.035,.12,abs(grid.y-.24));
+        glass*=mix(1.,.65+.35*recess,nw);
+        diffuseColor.rgb=mix(diffuseColor.rgb,glass,w*mix(.88,.97,nw));
         float occupied=step(.69,rnd);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.62,.35),w*occupied*(1.-osakaDaylight)*.65);
       }`:''}
@@ -69,7 +77,17 @@ function patchMaterial(material,light,hasBatch){
       }
     `);
   };
-  material.customProgramCacheKey=()=> (facade?'osaka-untextured-v7':'osaka-textured-v4')+(hasBatch?'-batch':'');
+  // Atmospheric perspective uses real distance, and fades building and ground to the same horizon.
+  const compile=material.onBeforeCompile;
+  material.onBeforeCompile=shader=>{
+    compile(shader);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float haze=nw*smoothstep(1300.,14500.,length(cameraPosition-vOsaka))*mix(.16,.66,osakaDaylight);
+      outgoingLight=mix(outgoingLight,mix(vec3(.018,.029,.044),vec3(.31,.40,.48),osakaDaylight),haze);
+      #include <opaque_fragment>
+    `);
+  };
+  material.customProgramCacheKey=()=> (facade?'osaka-untextured-nw1':'osaka-textured-nw1')+(hasBatch?'-batch':'');
   if(facade&&material.color){material.color.setHex(0xe2e0da);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
   material.needsUpdate=true;
 }
@@ -85,7 +103,7 @@ function demTile(x,y,z=13){
   })());
   return demCache.get(key);
 }
-async function groundTile(group,x,y,z,quality,light){
+async function groundTile(group,x,y,z,quality,light,northwest){
   const segments=12,positions=[],uv=[],indices=[],demZ=Math.min(z,13),factor=2**(z-demZ);
   const px=Math.floor(x/factor),py=Math.floor(y/factor);
   let photo=await image(`${GSI}/seamlessphoto/${z}/${x}/${y}.jpg`).catch(()=>null),sourceFactor=1;
@@ -108,9 +126,32 @@ async function groundTile(group,x,y,z,quality,light){
   // Texture coordinates use GL bottom-up; invert the V coordinate explicitly for ImageBitmap.
   const uvs=geo.attributes.uv;for(let i=0;i<uvs.count;i++)uvs.setY(i,1-uvs.getY(i));
   tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=quality.anisotropy;tex.needsUpdate=true;
-  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0x293445).lerp(new THREE.Color(0xe2dfd7),light.daylight)}));group.add(mesh);return mesh;
+  // Estimate a bounded exposure correction from actual pixels, not a baked panorama.
+  const c=document.createElement('canvas');c.width=c.height=16;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(photo,0,0,16,16);
+  const data=ctx.getImageData(0,0,16,16).data;
+  let sum=0;for(let i=0;i<data.length;i+=4)sum+=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;
+  const gain=THREE.MathUtils.clamp(.49/Math.max(.15,sum/256),.82,1.18);
+  const material=new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0x293445).lerp(new THREE.Color(0xe2dfd7),light.daylight)});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.northwest=northwest;shader.uniforms.tileGain={value:gain};shader.uniforms.daylight={value:light.daylight};
+    shader.vertexShader='varying vec3 vTerrain;\n'+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvTerrain=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader='varying vec3 vTerrain;uniform float northwest,tileGain,daylight;\n'+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float nw=northwest*smoothstep(0.,450.,-vTerrain.x)*smoothstep(0.,450.,-vTerrain.z);
+      // Aerial and facade share a single distance-based aerial perspective.
+      outgoingLight*=mix(1.,tileGain,nw*daylight);
+      float haze=nw*smoothstep(1300.,14500.,length(cameraPosition-vTerrain))*mix(.16,.66,daylight);
+      outgoingLight=mix(outgoingLight,mix(vec3(.018,.029,.044),vec3(.31,.40,.48),daylight),haze);
+      #include <opaque_fragment>
+    `);
+  };
+  material.customProgramCacheKey=()=> 'osaka-terrain-nw1';
+  const mesh=new THREE.Mesh(geo,material);group.add(mesh);return mesh;
 }
 export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}){
+  const northwest={value:0};
   const mobile=quality===QUALITY.low||quality.name==='low';
   const tiles=new TilesRenderer(mobile?'/assets/osaka-mobile-tiles.json':'/assets/osaka-near-tiles.json');tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
@@ -135,7 +176,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   tiles.downloadQueue.maxJobsPerOrigin=mobile?4:quality.name==='high'?10:6;tiles.parseQueue.maxJobs=mobile?1:quality.name==='high'?3:2;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
   let loaded=0,failed=0,ground=0,groundFailed=0;
   const report=()=>onStatus({loaded,failed,ground,groundFailed});
-  tiles.addEventListener('load-model',({scene:model})=>{model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid)});loaded++;report()});
+  tiles.addEventListener('load-model',({scene:model})=>{model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid,northwest)});loaded++;report()});
   tiles.addEventListener('load-error',()=>{failed++;report()});
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
@@ -164,7 +205,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   async function run(){
     while(jobs.length){
       jobs.sort((a,b)=>distance(a.x,a.y,a.z)-distance(b.x,b.y,b.z));const node=jobs.shift();
-      try{node.mesh=await groundTile(terrain,node.x,node.y,node.z,quality,light);}catch{}
+      try{node.mesh=await groundTile(terrain,node.x,node.y,node.z,quality,light,northwest);}catch{}
       if(node.mesh){ground++;node.mesh.visible=!node.set;}else groundFailed++;
       if(node.set){
         const set=node.set;set.done++;
@@ -179,5 +220,5 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     }
   }
   for(let i=0;i<(mobile?3:quality.name==='high'?6:4);i++)run();
-  let lastUpdate=-Infinity;return {resize(){tiles.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update()},get stats(){return {loaded,failed,ground,groundFailed}}};
+  let lastUpdate=-Infinity;return {setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0},resize(){tiles.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update()},get stats(){return {loaded,failed,ground,groundFailed}}};
 }
