@@ -7,15 +7,15 @@ class Target extends EventTarget {
   setPointerCapture(id){this.captures.add(id)}
   hasPointerCapture(id){return this.captures.has(id)}
   releasePointerCapture(id){this.captures.delete(id)}
-  requestPointerLock(){assert.fail('Normal controls must not capture the cursor')}
+  requestPointerLock(){if(this.allowLock){document.pointerLockElement=this;fire(document,'pointerlockchange')}else return Promise.reject(new Error('unavailable'))}
   getBoundingClientRect(){return {width:100,height:100,left:0,top:0}}
 }
 function fire(target,type,props={}){const event=new Event(type,{cancelable:true});Object.defineProperties(event,Object.fromEntries(Object.entries(props).map(([k,v])=>[k,{value:v}])));target.dispatchEvent(event);return event}
-test('mouse drag only, cursor remains free, HUD focus does not disable keyboard',()=>{
+test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',()=>{
   const win=new Target(),doc=new Target(),canvas=new Target(),stick=new Target(),knob=new Target();
-  globalThis.addEventListener=win.addEventListener.bind(win);globalThis.document=doc;
-  let active=true,actions=0;
-  const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction:()=>actions++});
+  globalThis.addEventListener=win.addEventListener.bind(win);globalThis.document=doc;doc.pointerLockElement=null;doc.exitPointerLock=()=>{doc.pointerLockElement=null;fire(doc,'pointerlockchange')};
+  let active=true,actions=0,menus=0,locked=false;
+  const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction:()=>actions++,onMenu:()=>menus++,onLockChange:value=>locked=value});
   const mouse={pointerId:1,pointerType:'mouse',button:0,buttons:1,clientX:100,clientY:100};
   fire(canvas,'pointermove',mouse);assert.equal(controls.yaw,0);
   fire(canvas,'pointerdown',mouse);assert.ok(canvas.hasPointerCapture(1));
@@ -34,4 +34,16 @@ test('mouse drag only, cursor remains free, HUD focus does not disable keyboard'
   assert.equal(controls.move.z,1);assert.equal(controls.yaw,-.18);
   fire(stick,'pointercancel',{pointerId:2});assert.equal(controls.move.z,0);
   fire(canvas,'lostpointercapture',{pointerId:3});assert.equal(canvas.classList.has('dragging'),false);
+  // On entry/canvas click mouse motion tracks without any drag. E and M
+  // remain independent of pointer lock and modal opening restores the cursor.
+  canvas.allowLock=true;controls.lock();assert.equal(locked,true);
+  const yaw=controls.yaw;
+  fire(doc,'mousemove',{movementX:100,movementY:20});
+  assert.ok(Math.abs(controls.yaw-yaw+.3)<1e-9);
+  fire(win,'keydown',{code:'KeyE',target:button});assert.equal(actions,2);
+  fire(win,'keydown',{code:'KeyM',target:button});assert.equal(menus,1);
+  controls.unlock();assert.equal(locked,false);
+  const unlockedYaw=controls.yaw;
+  fire(doc,'mousemove',{movementX:100,movementY:20});assert.equal(controls.yaw,unlockedYaw);
+
 });
