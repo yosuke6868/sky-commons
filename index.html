@@ -15,9 +15,10 @@
 <div class="credits">3D都市モデル：国土交通省 PLATEAU（2024年度）・<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">国土地理院タイル</a>を加工（SKY COMMONS・推定夜景）</div>
 <div id="control-hint" hidden>WASD：移動　E：設備　M：メニュー　Esc：マウス解除</div>
 <button id="action" hidden></button>
+<div id="held-actions" hidden><button id="throw-button">投げる</button><button id="effect-button" hidden>演出</button></div>
 <div class="touch-controls" aria-label="移動操作"><div id="stick" role="group" aria-label="移動スティック"><div id="knob"></div></div></div>
 <dialog id="welcome"><h1>COMMONS <small>OSAKA</small></h1><p>同じ空間を、自由に。</p><button id="enter">入場する</button><p class="note" id="city-status">大阪の景観を読み込み中…</p></dialog>
-<dialog id="help"><h2>操作</h2><p>PC：WASDで移動、マウスで見回す。設備は中央に合わせてEキー、Mキーでメニュー。Escでマウスを解除し、画面クリックで視点操作を再開。</p><p>スマホ：左のスティックで移動、画面をなぞって視点を変える。注視した設備のボタンで操作。</p><button id="resume">戻る</button><button id="leave">退出</button></dialog>
+<dialog id="help"><h2>操作</h2><p>PC：WASDで移動、マウスで見回す。設備は中央に合わせてEキー、Mキーでメニュー。Escでマウスを解除し、画面クリックで視点操作を再開。物を持っているときはFで投げる、Eで置く。光のオブジェはGで演出を切り替え。</p><p>スマホ：左のスティックで移動、画面をなぞって視点を変える。注視した設備のボタンで操作。物を持つと追加の操作が表示されます。</p><button id="resume">戻る</button><button id="leave">退出</button></dialog>
 <dialog id="lift"><h2>エレベーター</h2><div class="floors"><button data-floor="61">屋上</button><button data-floor="60">60F</button><button data-floor="59">59F</button><button data-floor="58">58F</button></div><button id="cancel-lift">閉じる</button></dialog>
 <dialog id="cafe"><h2>カフェ</h2><p>ドリンクを受け取る</p><button id="coffee">コーヒー</button><button id="cancel-cafe">閉じる</button></dialog>
 <div id="notice" role="status" aria-live="polite"></div>

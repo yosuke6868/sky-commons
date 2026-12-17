@@ -9,7 +9,7 @@ const pose = { x: 1, y: 10, z: 14, yaw: 0.5, floor: 60, seated: false };
 
 test('room identity, pose, shared object retention, and empty-room reset', () => {
   let number = 0;
-  const room = createRoom({ makeId: () => String(++number) });
+  const room = createRoom({ legacyItems:true, makeId: () => String(++number) });
   const a = room.join();
   const b = room.join();
   assert.notEqual(a, b);
@@ -25,7 +25,7 @@ test('room identity, pose, shared object retention, and empty-room reset', () =>
 });
 
 test('room rejects invalid, untrusted fields; snapshots are isolated', () => {
-  const room = createRoom();
+  const room = createRoom({legacyItems:true});
   const id = room.join();
   assert.equal(room.pose('foreign-id', pose), false);
   assert.equal(room.pose(id, { ...pose, x: NaN }), false);
@@ -39,7 +39,7 @@ test('room rejects invalid, untrusted fields; snapshots are isolated', () => {
 
 test('expired sessions reset world only after final session', () => {
   let tick = 0;
-  const room = createRoom({ now: () => tick, ttlMs: 100 });
+  const room = createRoom({ legacyItems:true, now: () => tick, ttlMs: 100 });
   const a = room.join();
   const b = room.join();
   room.item(a, 'sofa', sofa);
@@ -54,7 +54,7 @@ test('expired sessions reset world only after final session', () => {
 });
 
 test('SSE sessions relay pose and items, reject impersonation, reset on last departure', { timeout: 10000 }, async () => {
-  const { server, room, shutdown } = createServer();
+  const { server, room, shutdown } = createServer({room:createRoom({legacyItems:true})});
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;

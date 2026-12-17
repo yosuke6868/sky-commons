@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {createSandbox,GESTURES} from './sandbox.mjs';
 
 const floors = new Set([58, 59, 60, 61]);
 const finite = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
@@ -8,19 +9,21 @@ function validPosition(v) {
     finite(v.z, -200, 200) && finite(v.yaw, -10000, 10000);
 }
 export function validPose(v) {
-  return validPosition(v) && floors.has(v.floor) && typeof v.seated === 'boolean';
+  return validPosition(v) && floors.has(v.floor) && typeof v.seated === 'boolean' &&
+    (v.pitch===undefined||finite(v.pitch,-1.58,1.58)) && (v.gesture===undefined||GESTURES.has(v.gesture)) &&
+    (v.gestureSeq===undefined||Number.isSafeInteger(v.gestureSeq)&&v.gestureSeq>=0);
 }
 export function validItem(id, v) {
   return typeof id === 'string' && itemPattern.test(id) && validPosition(v) && typeof v.broken === 'boolean';
 }
-export function createRoom({ now = Date.now, makeId = randomUUID, ttlMs = 60000 } = {}) {
+export function createRoom({ now = Date.now, makeId = randomUUID, ttlMs = 60000, legacyItems = false } = {}) {
   const clients = new Map();
-  let items = new Map();
+  let items = new Map();const sandbox=createSandbox({now});
   const listeners = new Set();
   function snapshot() {
     return {
       players: [...clients.values()].map(({ id, pose }) => ({ id, ...pose })),
-      items: Object.fromEntries([...items.entries()].map(([id, v]) => [id, { ...v }])),
+      items: {...Object.fromEntries([...items.entries()].map(([id, v]) => [id, { ...v }])),...sandbox.snapshot()},
       count: clients.size,
     };
   }
@@ -36,7 +39,7 @@ export function createRoom({ now = Date.now, makeId = randomUUID, ttlMs = 60000 
   }
   function leave(id) {
     if (!clients.delete(id)) return false;
-    if (clients.size === 0) items = new Map();
+    sandbox.remove(id);if (clients.size === 0){items = new Map();sandbox.clear()}
     publish();
     return true;
   }
@@ -47,13 +50,18 @@ export function createRoom({ now = Date.now, makeId = randomUUID, ttlMs = 60000 
     return true;
   }
   function pose(id, value) {
-    if (!validPose(value) || !touch(id)) return false;
+    if (!validPose(value) || (!legacyItems&&(Math.abs(value.x)>16||Math.abs(value.z)>13||Math.abs(value.y-(value.floor-58)*5)>.1)) || !touch(id)) return false;
     const { x, y, z, yaw, floor, seated } = value;
-    clients.get(id).pose = { x, y, z, yaw, floor, seated };
+    clients.get(id).pose = { x, y, z, yaw, floor, seated, ...(vMotion(value)) };
+    sandbox.updateHeld(id,clients.get(id).pose);
     publish();
     return true;
   }
+  function vMotion(value){return Object.fromEntries(['pitch','gesture','gestureSeq'].filter(k=>value[k]!==undefined).map(k=>[k,value[k]]))}
+  function action(id,value){const client=clients.get(id);if(!client||!sandbox.action(id,client.pose,value))return false;touch(id);publish();return true}
+  function step(dt=.05){if(sandbox.step(dt)){publish();return true}return false}
   function item(id, itemId, value) {
+    if(!legacyItems)return false;
     if (!validItem(itemId, value) || !clients.has(id)) return false;
     if (!items.has(itemId) && items.size >= 4096) return false;
     touch(id);
@@ -66,11 +74,11 @@ export function createRoom({ now = Date.now, makeId = randomUUID, ttlMs = 60000 
     const cutoff = now() - ttlMs;
     const expired = [];
     for (const [id, client] of clients) if (client.seen <= cutoff) {
-      clients.delete(id);
+      clients.delete(id);sandbox.remove(id);
       expired.push(id);
     }
     if (expired.length) {
-      if (!clients.size) items = new Map();
+      if (!clients.size){items = new Map();sandbox.clear()}
       publish();
     }
     return expired;
@@ -79,5 +87,5 @@ export function createRoom({ now = Date.now, makeId = randomUUID, ttlMs = 60000 
     listeners.add(listener);
     return () => listeners.delete(listener);
   }
-  return { join, leave, touch, pose, item, sweep, snapshot, subscribe };
+  return { join, leave, touch, pose, item, action, step, sweep, snapshot, subscribe };
 }
