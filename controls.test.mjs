@@ -14,8 +14,8 @@ function fire(target,type,props={}){const event=new Event(type,{cancelable:true}
 test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',()=>{
   const win=new Target(),doc=new Target(),canvas=new Target(),stick=new Target(),knob=new Target();
   globalThis.addEventListener=win.addEventListener.bind(win);globalThis.document=doc;doc.pointerLockElement=null;doc.exitPointerLock=()=>{doc.pointerLockElement=null;fire(doc,'pointerlockchange')};
-  let active=true,actions=0,menus=0,locked=false;
-  const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction:()=>actions++,onMenu:()=>menus++,onLockChange:value=>locked=value});
+  let active=true,actions=0,locked=false;
+  const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction:()=>actions++,onLockChange:value=>locked=value});
   const mouse={pointerId:1,pointerType:'mouse',button:0,buttons:1,clientX:100,clientY:100};
   fire(canvas,'pointermove',mouse);assert.equal(controls.yaw,0);
   fire(canvas,'pointerdown',mouse);assert.ok(canvas.hasPointerCapture(1));
@@ -41,7 +41,7 @@ test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',
   fire(doc,'mousemove',{movementX:100,movementY:20});
   assert.ok(Math.abs(controls.yaw-yaw+.3)<1e-9);
   fire(win,'keydown',{code:'KeyE',target:button});assert.equal(actions,2);
-  fire(win,'keydown',{code:'KeyM',target:button});assert.equal(menus,1);
+  fire(win,'keydown',{code:'KeyM',target:button});assert.equal(actions,2);
   controls.unlock();assert.equal(locked,false);
   const unlockedYaw=controls.yaw;
   fire(doc,'mousemove',{movementX:100,movementY:20});assert.equal(controls.yaw,unlockedYaw);

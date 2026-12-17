@@ -11,12 +11,10 @@
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>
-<div class="hud"><div class="status"><span id="connection" role="status">接続中…</span><span id="floor">60F</span></div><button id="menu" aria-label="操作案内">メニュー</button></div>
+<div class="hud"><div class="status"><span id="connection" role="status">接続中…</span><span id="floor">60F</span></div></div>
 <div class="credits">3D都市モデル：国土交通省 PLATEAU（2024年度）・<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">国土地理院タイル</a>を加工（SKY COMMONS・推定夜景）</div>
-<div id="control-hint" hidden>WASD：移動　E：エレベーター　M：メニュー　Esc：マウス解除</div>
+<div id="control-hint">WASD：移動　E：エレベーター　画面クリック：視点操作</div>
 <button id="action" hidden></button>
 <div class="touch-controls" aria-label="移動操作"><div id="stick" role="group" aria-label="移動スティック"><div id="knob"></div></div></div>
-<dialog id="welcome"><h1>COMMONS <small>OSAKA</small></h1><p>同じ空間を、自由に。</p><button id="enter">入場する</button><p class="note" id="city-status">大阪の景観を読み込み中…</p></dialog>
-<dialog id="help"><h2>操作</h2><p>PC：WASDで移動、マウスで見回す。エレベーターに視線を向け、名前が出たらEキー、Mキーでメニュー。Escでマウスを解除し、画面クリックで視点操作を再開。</p><p>スマホ：左のスティックで移動、画面をなぞって視点を変える。エレベーターを見て表示されるボタンで階移動。</p><button id="resume">戻る</button><button id="leave">退出</button></dialog>
-<dialog id="lift"><h2>エレベーター</h2><div class="floors"><button data-floor="61">屋上</button><button data-floor="60">60F</button><button data-floor="59">59F</button><button data-floor="58">58F</button></div><button id="cancel-lift">閉じる</button></dialog>
+<dialog id="lift"><h2>エレベーター</h2><div class="floors"><button data-floor="61">屋上</button><button data-floor="60">60F</button><button data-floor="59">59F</button><button data-floor="58">58F</button></div></dialog>
 </body></html>
