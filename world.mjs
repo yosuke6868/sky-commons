@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import {QUALITY,osakaLight,leafGeometry,createPerson} from './graphics.mjs';
-import {PROPS,PROP_BY_ID} from './sandbox.mjs';
-import {animatePerson} from './motion.mjs';
+import {QUALITY,osakaLight,leafGeometry} from './graphics.mjs';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -83,8 +81,7 @@ function materials(quality,onVisualChange) {
     lamp: m(0xe7d6ae, .5, 0, { emissive: 0xffd7a3, emissiveIntensity: 1.7 }),
     sign: m(0x86bfcb, .6, 0, { emissive: 0x337e91, emissiveIntensity: .65 }),
     dark: m(0x192027, .4), leaf: m(0x45652c, .75,0,{side:THREE.DoubleSide}),
-    pot: m(0x4e514f, .85), ceramic: m(0xe8dfd0, .27),
-    coffee: m(0x4b2d1a, .3), skin: m(0xc79882, .8)
+    pot: m(0x4e514f, .85),
   };
   // One north-west bay: honed limestone, restrained glazing, and anodised aluminium.
   result.nwStone=result.stone.clone();result.nwStone.name="60F NW honed stone";
@@ -204,7 +201,7 @@ function landscape(scene,light) {
 }
 
 export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new Date(),'day'),onVisualChange=()=>{}}={}) {
-  const mat = materials(quality,onVisualChange), interactables = [], colliders = [], objects = new Map();
+  const mat = materials(quality,onVisualChange), interactables = [], colliders = [];
   const root = new THREE.Group(); root.name = 'commons-architecture'; scene.add(root);
   landscape(scene,light);
   scene.add(new THREE.HemisphereLight(0xdceaff, 0x988779, .14+.38*light.daylight));
@@ -252,7 +249,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     group.name = id; root.add(group);
     group.userData.interactable = id;
     const record = { id, kind, label, mesh: group, position: group.position, floor, ...extra };
-    interactables.push(record); objects.set(id, record);
+    interactables.push(record);
     return record;
   }
 
@@ -471,7 +468,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     cushioned(group,mat.fabric,0,.83,.25,.58,.55,.12);
     for (const dx of [-.22, .22]) for (const dz of [-.20, .20])
       attachBox(group, mat.metal, dx, .22, dz, .06, .44, .06);
-    interactive(group, { id, kind: 'seat', label: '椅子', floor, x, z, seatHeight: .55 });
+    group.name=id;group.position.set(x,floorHeight(floor),z);root.add(group);
     solid(floor, x, z, .55, .55);
     replaceVisual(group,'dining_chair_02',.57,1.04,.58);
   }
@@ -503,28 +500,17 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
       attachBox(g,mat.timber,0,.35,0,1.91,.09,.64);
       for(const x of [-.74,.74])attachBox(g,mat.bronze,x,.18,0,.07,.35,.51);
     }
-    interactive(g, { id, kind: 'seat', label: 'ベンチ', floor, x, z, seatHeight: .58 });
+    g.name=id;g.position.set(x,floorHeight(floor),z);root.add(g);
     solid(floor, x, z, 1.8, .65);
     if(floor===59)replaceVisual(g,'sofa_03',1.92,1.07,.68);
   }
-  function table(floor, id, x, z) {
+  function table(floor, x, z) {
     const g = new THREE.Group();
     contact(g,1.8,1.8);cylinder(g, mat.timber, 0, .75, 0, .68, .075);
     cylinder(g, mat.metal, 0, .38, 0, .055, .72);
     cylinder(g, mat.trim, 0, .045, 0, .34, .075);
     g.position.set(x, floorHeight(floor), z); root.add(g);
     solid(floor, x, z, 1.16, 1.16);
-    addCoffeeCup(PROP_BY_ID.get(`cup-${id}`));
-  }
-  function addCoffeeCup(spec) {
-    const mug = new THREE.Group();
-    const profile=[[0,.004],[.035,.004],[.045,.009],[.052,.024],[.057,.098],[.058,.104],[.052,.107],[.048,.101],[.044,.025],[.034,.015],[0,.015]].map(([x,y])=>new THREE.Vector2(x,y));
-    const cup = new THREE.Mesh(new THREE.LatheGeometry(profile,32),mat.ceramic);mug.add(cup);
-    const liquid=cylinder(mug, mat.coffee, 0, .091, 0, .049, .003);liquid.name='coffee-liquid';
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(.032,.008,10,20),mat.ceramic);
-    handle.scale.y=1.08;handle.position.set(.065,.058,0);mug.add(handle);
-    interactive(mug, {id:spec.id,kind:'item',label:'コーヒー',floor:spec.floor,x:spec.x,z:spec.z,y:spec.y});
-    mug.visible=!spec.order;
   }
   function plant(floor, x, z, inset=false) {
     const g = new THREE.Group(), rnd = seededRandom(Math.round((x + 30) * 120 + z * 23 + floor));
@@ -553,12 +539,9 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     g.position.set(x, floorHeight(floor), z); root.add(g); solid(floor, x, z, .70, .70);
     if(!inset&&(quality.name==='high'||(quality.name==='medium'&&x<0&&z<0)))replaceVisual(g,'potted_plant_02',.95,1.95,.95);
   }
-  // Ordinary seating: a coffee cup on a side table near the observatory bench.
-  table(60,'observatory-0',-8.6,-9.8);
-  for(const p of PROPS.filter(p=>p.order))addCoffeeCup(p);
   for (const z of [-3.4, 3.4]) for (const x of [-5.5, 5.5]) plant(58, x, z);
   for (const [i, x] of [-11.6, -8.8, 8.8, 11.6].entries()) {
-    table(58, `cafe-${i}`, x, 8.1);
+    table(58, x, 8.1);
     chair(58, `cafe-chair-${i}a`, x, 6.9);
     chair(58, `cafe-chair-${i}b`, x, 9.3, Math.PI);
   }
@@ -568,7 +551,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     for (const [i, x] of [-11.8, 11.8].entries()) {
       plant(floor, x, -7.1);
       if (floor === 59) {
-        table(floor, `lounge-${i}`, x, 7.5); chair(floor, `lounge-chair-${i}`, x, 6.13);
+        table(floor, x, 7.5); chair(floor, `lounge-chair-${i}`, x, 6.13);
       }
     }
   }
@@ -581,15 +564,11 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
   const cafe = new THREE.Group();
   attachBox(cafe, mat.timber, 0, .60, 0, 5.9, 1.1, 1.0);
   attachBox(cafe, mat.cream, 0, 1.18, 0, 6.1, .11, 1.18);
-  attachBox(cafe, mat.dark, 1.9, 1.47, .1, .75, .45, .56);
-  attachBox(cafe, mat.metal, -1.8, 1.40, .08, .70, .40, .52);
   for(const x of [-1.4,1.4])attachBox(cafe,mat.metal,x,1.72,.24,.055,1.18,.055);
   attachBox(cafe,mat.trim,0,2.23,.23,2.82,.71,.075);
-  signage(cafe, 'SKY CAFE', 0, 2.23, .24, 2.7, .65);
-  interactive(cafe, { id: 'cafe-counter', kind: 'cafe', label: 'カフェ', floor: 58, x: 9.7, z: -9.4 });
+  signage(cafe, 'SKY LOUNGE', 0, 2.23, .24, 2.7, .65);
+  cafe.name='lounge-counter';cafe.position.set(9.7,floorHeight(58),-9.4);root.add(cafe);
   solid(58, 9.7, -9.4, 5.9, 1.0);
-  const staff = createPerson({staff:true});
-  staff.position.set(9.4, 0, -10.6); root.add(staff);
 
   // A viewing panel and a compact retail counter suggest their actual room functions.
   const shop = new THREE.Group(); attachBox(shop, mat.timber, 0, .6, 0, 4.4, 1.15, .85);
@@ -619,7 +598,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     solid(58,x,z,1.5,2.7);
     for(const dz of [-.82,0,.82])plant(58,x,z+dz,true);
   }
-  // 58F café: vertical wood fluting, espresso equipment, illuminated rear display.
+  // 58F lounge: vertical wood fluting and illuminated rear shelves.
   for(let x=-2.76;x<2.8;x+=.14)attachBox(cafe,mat.timber,x,.56,.515,.065,1.02,.035);
   attachBox(cafe,mat.trim,0,.13,.52,5.9,.18,.055);
   attachBox(cafe,mat.lamp,0,1.10,.55,5.7,.036,.035);
@@ -628,9 +607,6 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
   for(const y of [.85,1.44,2.04,2.56]){
     attachBox(backBar,mat.timber,0,y,.27,5.7,.09,.47);
     attachBox(backBar,mat.lamp,0,y-.07,.44,5.5,.027,.03);
-  }
-  for(let i=0;i<9;i++)for(const y of [1.44,2.04]){
-    cylinder(backBar,mat.ceramic,-2.28+i*.55,y+.10,.29,.08,.17,.065,16);
   }
   solid(58,9.7,-11.85,5.8,.7);
   // Soft pendant shades concentrated over existing café seating.
@@ -695,20 +671,6 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     }groundcover.computeBoundingSphere();g.add(groundcover);
     for(const side of [-1,1])attachBox(g,mat.bronze,side*.74,.51,0,.035,.05,2.72);
   }
-  // Restaurant banquettes gain upholstered backs and brass feet; café gets espresso machine detail.
-  for(const x of [-2.12,-1.72]){
-    cylinder(cafe,mat.metal,x,1.32,.42,.075,.16,.075,24);
-    const h=attachBox(cafe,mat.trim,x,1.28,.54,.052,.06,.23);h.rotation.y=.10;
-    cylinder(cafe,mat.ceramic,x,1.23,.48,.075,.10,.06,24);
-  }
-  for(const x of [-.5,0,.5])cylinder(cafe,mat.ceramic,x,1.30,.0,.095,.18,.065,24);
-  // Non-interactive detail attached to existing counter: steam wand, cup rack,
-  // brass pull handles, illuminated menu, appliance feet and drip tray.
-  attachBox(cafe,mat.metal,-1.83,1.215,.34,.82,.04,.39);
-  attachBox(cafe,mat.trim,-1.83,1.27,.35,.73,.032,.33);
-  for(let i=0;i<8;i++)attachBox(cafe,mat.metal,-2.14+i*.088,1.292,.34,.024,.014,.28);
-  const wand=cylinder(cafe,mat.metal,-1.44,1.34,.47,.018,.25,.018,16);wand.rotation.z=-.28;
-  for(let i=0;i<4;i++)cylinder(cafe,mat.ceramic,-2.08+i*.13,1.68,.09,.065,.09,.055,20);
   for(const x of [-2.6,2.6])attachBox(cafe,mat.bronze,x,.89,.55,.04,.30,.08);
 
   // 59F: dark timber ceiling and real pendant volumes as a contrast to the light observatory.
@@ -748,21 +710,6 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     const safeFloor = LEVELS.includes(floor) ? floor : 60;
     return new THREE.Vector3(-10, floorHeight(safeFloor), -8.4);
   }
-  function setItem(id, state) {
-    const object = objects.get(id);
-    if (!object || !state || object.kind !== 'item') return;
-    if ([state.x, state.y, state.z].every(Number.isFinite)) {
-      object.mesh.position.set(state.x, state.y, state.z);
-      // Geometry identity remains stable; subsequent interactions follow the moved object.
-      const floor = Number.isInteger(state.floor)?state.floor:Math.floor((state.y + .15) / FLOOR_STEP) + 58;
-      object.floor = Math.min(61, Math.max(58, floor));
-    }
-    if (Number.isFinite(state.yaw)) object.mesh.rotation.y = state.yaw;
-    if (Number.isFinite(state.roll)) object.mesh.rotation.z = state.roll;
-    if (typeof state.broken === 'boolean') object.mesh.visible = !state.broken&&!state.inactive;
-    const liquid=object.mesh.getObjectByName('coffee-liquid');if(liquid)liquid.visible=!state.drunk;
-  }
-
   // Combine stationary components within objects without merging interactive roots.
   // Instance leaves and transparent contact shadows keep their original draw path.
   for(const group of root.children.filter(o=>o.isGroup)){
@@ -801,5 +748,5 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
   }
   root.traverse(o=>{if(o.isMesh&&!o.material?.transparent){o.receiveShadow=true;o.castShadow=true}});
   loadVisuals();
-  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.22:-.09}}, walkable, lightFloor, update(time,dt=.016) {animatePerson(staff,{gesture:'idle',speed:0},dt)}, setItem };
+  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.22:-.09}}, walkable, lightFloor };
 }

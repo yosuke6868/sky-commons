@@ -48,7 +48,7 @@ function allowedStatic(path, threeRoot) {
   const file = resolve(root, path.slice(1));
   return file.startsWith(root + sep) ? file : null;
 }
-export function createServer({ room = createRoom({legacyItems:false}), threeRoot = defaultThree, sweepEvery = 10000 } = {}) {
+export function createServer({ room = createRoom(), threeRoot = defaultThree, sweepEvery = 10000 } = {}) {
   threeRoot = resolve(threeRoot);
   const connections = new Map();
   const sessionTokens = new Map();
@@ -66,7 +66,7 @@ export function createServer({ room = createRoom({legacyItems:false}), threeRoot
     }
     for (const res of connections.values()) if (!res.destroyed) res.write(': heartbeat\n\n');
   }, sweepEvery);
-  timer.unref();const physicsTimer=setInterval(()=>room.step(.05),50);physicsTimer.unref();
+  timer.unref();
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -94,8 +94,6 @@ export function createServer({ room = createRoom({legacyItems:false}), threeRoot
         if (!data || typeof data.id !== 'string' || (!connections.has(data.id) || data.token !== sessionTokens.get(data.id))) return json(res, 404, { error: 'session' });
         let ok = false;
         if (data.type === 'pose') ok = room.pose(data.id, data.value);
-        else if (data.type === 'item') ok = room.item(data.id, data.itemId, data.value);
-        else if (data.type === 'action') ok = room.action(data.id, data.value);
         else if (data.type === 'ping') ok = room.touch(data.id);
         else if (data.type === 'leave') {
           const stream = connections.get(data.id);
@@ -120,7 +118,7 @@ export function createServer({ room = createRoom({legacyItems:false}), threeRoot
     }
   });
   server.on('close', () => {
-    clearInterval(timer);clearInterval(physicsTimer);
+    clearInterval(timer);
     unsubscribe();
   });
   function shutdown() {

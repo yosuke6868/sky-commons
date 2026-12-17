@@ -46,18 +46,17 @@ function limb(parent,a,b,r1,r2,mat){const start=new THREE.Vector3(...a),end=new 
 const sphere=new THREE.SphereGeometry(1,24,16);
 const personMats={
   skin:new THREE.MeshStandardMaterial({color:0xb98262,roughness:.72}),hair:new THREE.MeshStandardMaterial({color:0x221b18,roughness:.92}),
-  shirt:new THREE.MeshStandardMaterial({color:0xd4d6d5,roughness:.9}),coat:new THREE.MeshStandardMaterial({color:0x354652,roughness:.9}),
-  apron:new THREE.MeshStandardMaterial({color:0x403029,roughness:.95}),pants:new THREE.MeshStandardMaterial({color:0x292b30,roughness:.9}),shoe:new THREE.MeshStandardMaterial({color:0x19191c,roughness:.6}),
+  coat:new THREE.MeshStandardMaterial({color:0x354652,roughness:.9}),
+  pants:new THREE.MeshStandardMaterial({color:0x292b30,roughness:.9}),shoe:new THREE.MeshStandardMaterial({color:0x19191c,roughness:.6}),
   eye:new THREE.MeshStandardMaterial({color:0x24201e,roughness:.45})
 };
-// Shared skeleton dimensions; staff and peers share the same visual proportions.
-const avatarTemplates=new Map();
-export function createPerson({staff=false}={}) {
-  if(avatarTemplates.has(staff))return avatarTemplates.get(staff).clone(true);
-  const g=new THREE.Group(),m=personMats,body=staff?m.shirt:m.coat;
+// Shared player avatar template.
+let avatarTemplate;
+export function createPerson() {
+  if(avatarTemplate)return avatarTemplate.clone(true);
+  const g=new THREE.Group(),m=personMats,body=m.coat;
   mesh(g,sphere,body,0,1.15,0,.218,.33,.133);
   mesh(g,sphere,m.pants,0,.85,0,.18,.17,.12);
-  if(staff)mesh(g,sphere,m.apron,0,1.10,-.095,.185,.32,.060);
   for(const sign of [-1,1]){
     const side=sign<0?'L':'R';
     const shoulder=new THREE.Group();shoulder.name='arm'+side;shoulder.position.set(sign*.17,1.35,0);g.add(shoulder);
@@ -77,5 +76,5 @@ export function createPerson({staff=false}={}) {
   mesh(g,sphere,m.skin,0,1.59,0,.125,.165,.119);
   mesh(g,sphere,m.hair,0,1.675,.025,.13,.094,.125);
   mesh(g,sphere,m.skin,0,1.56,-.12,.029,.04,.034);
-  avatarTemplates.set(staff,g);return g.clone(true);
+  avatarTemplate=g;return g.clone(true);
 }

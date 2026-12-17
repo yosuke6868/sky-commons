@@ -4,57 +4,32 @@ import { once } from 'node:events';
 import { createRoom } from './room.mjs';
 import { createServer } from './server.mjs';
 
-const sofa = { x: 4, y: 10, z: 12, yaw: 0.2, broken: true };
-const pose = { x: 1, y: 10, z: 14, yaw: 0.5, floor: 60, seated: false };
-
-test('room identity, pose, shared object retention, and empty-room reset', () => {
-  let number = 0;
-  const room = createRoom({ legacyItems:true, makeId: () => String(++number) });
-  const a = room.join();
-  const b = room.join();
-  assert.notEqual(a, b);
-  assert.equal(room.pose(a, pose), true);
-  assert.deepEqual(room.snapshot().players[0], { id: a, ...pose });
-  assert.equal(room.item(a, 'sofa', sofa), true);
-  room.leave(a);
-  assert.deepEqual(room.snapshot().items.sofa, sofa);
-  room.leave(b);
-  assert.deepEqual(room.snapshot(), { players: [], items: {}, count: 0 });
-  room.join();
-  assert.deepEqual(room.snapshot().items, {});
+const pose={x:1,y:10,z:12,yaw:.5,floor:60};
+test('room shares only player positions; the last departure empties the room',()=>{
+ let n=0;const room=createRoom({makeId:()=>String(++n)}),a=room.join(),b=room.join();
+ assert.notEqual(a,b);assert.equal(room.pose(a,pose),true);
+ assert.deepEqual(room.snapshot().players[0],{id:a,...pose});
+ room.leave(a);assert.equal(room.snapshot().count,1);room.leave(b);
+ assert.deepEqual(room.snapshot(),{players:[],items:{},count:0});
+});
+test('room rejects invalid positions, ignores stale gameplay fields and isolates snapshots',()=>{
+ const room=createRoom(),id=room.join();
+ for(const value of [{...pose,x:NaN},{...pose,floor:62},{...pose,z:14},{...pose,y:0}])assert.equal(room.pose(id,value),false);
+ assert.equal(room.pose('foreign-id',pose),false);
+ assert.ok(room.pose(id,{...pose,seated:true,gesture:'throw'}));
+ assert.deepEqual(room.snapshot().players[0],{id,...pose});
+ const snap=room.snapshot();snap.players[0].x=99;snap.items.fake={};
+ assert.equal(room.snapshot().players[0].x,1);assert.deepEqual(room.snapshot().items,{});
+ assert.equal(room.item,undefined);assert.equal(room.action,undefined);assert.equal(room.step,undefined);
+});
+test('expired sessions preserve remaining visitors',()=>{
+ let tick=0;const room=createRoom({now:()=>tick,ttlMs:100}),a=room.join(),b=room.join();
+ tick=80;room.touch(b);tick=101;assert.deepEqual(room.sweep(),[a]);assert.equal(room.snapshot().count,1);
+ tick=181;assert.deepEqual(room.sweep(),[b]);assert.equal(room.snapshot().count,0);
 });
 
-test('room rejects invalid, untrusted fields; snapshots are isolated', () => {
-  const room = createRoom({legacyItems:true});
-  const id = room.join();
-  assert.equal(room.pose('foreign-id', pose), false);
-  assert.equal(room.pose(id, { ...pose, x: NaN }), false);
-  assert.equal(room.pose(id, { ...pose, floor: 62 }), false);
-  assert.equal(room.item(id, '../sofa', sofa), false);
-  assert.equal(room.item(id, 'sofa', { ...sofa, broken: 'true' }), false);
-  assert.equal(room.item(id, 'sofa', sofa), true);
-  room.snapshot().items.sofa.x = 38;
-  assert.equal(room.snapshot().items.sofa.x, 4);
-});
-
-test('expired sessions reset world only after final session', () => {
-  let tick = 0;
-  const room = createRoom({ legacyItems:true, now: () => tick, ttlMs: 100 });
-  const a = room.join();
-  const b = room.join();
-  room.item(a, 'sofa', sofa);
-  tick = 80;
-  room.touch(b);
-  tick = 101;
-  assert.deepEqual(room.sweep(), [a]);
-  assert.deepEqual(room.snapshot().items.sofa, sofa);
-  tick = 181;
-  assert.deepEqual(room.sweep(), [b]);
-  assert.deepEqual(room.snapshot().items, {});
-});
-
-test('SSE sessions relay pose and items, reject impersonation, reset on last departure', { timeout: 10000 }, async () => {
-  const { server, room, shutdown } = createServer({room:createRoom({legacyItems:true})});
+test('SSE sessions relay pose, reject retired item actions and impersonation', { timeout: 10000 }, async () => {
+  const { server, room, shutdown } = createServer();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -111,12 +86,11 @@ test('SSE sessions relay pose and items, reject impersonation, reset on last dep
     assert.equal((await update(a.session, 'pose', pose)).status, 200);
     const seenPose = await b.until(f => f.kind === 'snapshot' && f.data.players.some(p => p.id === a.session.id && p.x === pose.x));
     assert.deepEqual(seenPose.players.find(p => p.id === a.session.id), { id: a.session.id, ...pose });
-    assert.equal((await update(a.session, 'item', sofa, 'sofa')).status, 200);
-    const seenItem = await b.until(f => f.kind === 'snapshot' && f.data.items.sofa?.broken);
-    assert.deepEqual(seenItem.items.sofa, sofa);
+    assert.equal((await update(a.session,'item',{x:1},'cup')).status,400);
+    assert.equal((await update(a.session,'action',{kind:'order'})).status,400);
     a.disconnect();
-    await waitUntil(() => room.snapshot().count === 1);
-    assert.deepEqual(room.snapshot().items.sofa, sofa);
+    await waitUntil(()=>room.snapshot().count===1);
+    assert.deepEqual(room.snapshot().items,{});
     b.disconnect();
     await waitUntil(() => room.snapshot().count === 0);
     assert.deepEqual(room.snapshot().items, {});
