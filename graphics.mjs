@@ -10,13 +10,13 @@ export function graphicsPolicy({mobile=false,memory=8,cores=8,requested=''}={}) 
   const name=Object.hasOwn(QUALITY,requested)?requested:mobile?'low':memory>=8&&cores>=8?'high':'medium';
   return {name,...QUALITY[name]};
 }
-export function osakaLight(date=new Date(),override='') {
+export function osakaLight(date=new Date(),override='',site={lat:34.6462,lon:135.5135}) {
   // Approximate solar coordinates for Osaka, including seasonal changes.
   const rad=Math.PI/180,d=(date-Date.UTC(2000,0,1,12))/86400000;
   const g=(357.529+.98560028*d)*rad,q=(280.459+.98564736*d)*rad;
   const l=q+(1.915*Math.sin(g)+.020*Math.sin(2*g))*rad,e=23.439*rad;
   const ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),dec=Math.asin(Math.sin(e)*Math.sin(l));
-  const H=(280.46061837+360.98564736629*d+135.5135)*rad-ra,lat=34.6462*rad;
+  const H=(280.46061837+360.98564736629*d+site.lon)*rad-ra,lat=site.lat*rad;
   const up=Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(H);
   const east=-Math.cos(dec)*Math.sin(H),north=Math.cos(lat)*Math.sin(dec)-Math.sin(lat)*Math.cos(dec)*Math.cos(H);
   const altitude=Math.asin(THREE.MathUtils.clamp(up,-1,1))/rad;
@@ -25,8 +25,8 @@ export function osakaLight(date=new Date(),override='') {
   const sunDirection=override==='day'||override==='night'?new THREE.Vector3(-.72,.48,.50).normalize():new THREE.Vector3(east,up,-north).normalize();
   return {daylight,night:1-daylight,twilight,sunDirection,daylightUniform:{value:daylight},sunUniform:{value:sunDirection}};
 }
-export function refreshOsakaLight(light,date,override){
-  const next=osakaLight(date,override);
+export function refreshOsakaLight(light,date,override,site){
+  const next=osakaLight(date,override,site);
   light.daylight=next.daylight;light.night=next.night;light.twilight=next.twilight;light.sunDirection.copy(next.sunDirection);
   light.daylightUniform.value=next.daylight;
   return light;

@@ -1,15 +1,15 @@
 import {randomUUID} from 'node:crypto';
 import {validCell} from './presence.mjs';
 
-import {validFloor,floorHeight,spawnPose,WIDTH,DEPTH} from './layout.mjs';
+import {getMap,DEFAULT_MAP,resolveMap,MAPS} from './maps.mjs';
 const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
-export function validPose(v){
-  return !!v&&validFloor(v.floor)&&finite(v.x,-WIDTH/2,WIDTH/2)&&finite(v.z,-DEPTH/2,DEPTH/2)&&
-    finite(v.y,floorHeight(v.floor)-.1,floorHeight(v.floor)+.1)&&finite(v.yaw,-10000,10000);
+export function validPose(v,map=DEFAULT_MAP){
+  return !!v&&map.levels.includes(v.floor)&&finite(v.x,-map.width/2,map.width/2)&&finite(v.z,-map.depth/2,map.depth/2)&&
+    finite(v.y,map.floorHeight(v.floor)-.1,map.floorHeight(v.floor)+.1)&&finite(v.yaw,-10000,10000);
 }
 export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
   const clients=new Map(),listeners=new Set();
-  function snapshot(){
+  function snapshot(mapId){
     // Empty legacy field prevents cached older clients from crashing during rollout.
     // The room stores no mutable objects or item actions.
     const cells=new Map();
@@ -19,18 +19,21 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
       if(!cells.has(key))cells.set(key,{...cell,names:[]});
       cells.get(key).names.push('player'+number);
     }
-    return {players:[...clients.values()].map(({id,number,pose})=>({id,name:'player'+number,...pose})),items:{},count:clients.size,locationCells:[...cells.values()]};
+    const players=[...clients.values()].filter(c=>!mapId||c.mapId===mapId).map(({id,number,pose})=>({id,name:'player'+number,...pose}));
+    return {players,items:{},count:players.length,locationCells:[...cells.values()],...(mapId?{mapId,total:clients.size,mapCounts:Object.fromEntries(MAPS.map(m=>[m.id,[...clients.values()].filter(c=>c.mapId===m.id).length]))}:{})};
   }
   function publish(){const s=snapshot();for(const listener of listeners)listener(s)}
-  function join(){
+  function join(mapId=DEFAULT_MAP.id){
+    const map=resolveMap(mapId);
     const used=new Set([...clients.values()].map(client=>client.number));let number=1;while(used.has(number))number++;
-    const id=makeId();clients.set(id,{id,number,seen:now(),pose:spawnPose()});publish();return id;
+    const id=makeId();clients.set(id,{id,number,seen:now(),mapId:map.id,pose:map.spawnPose(map.entryFloor)});publish();return id;
   }
   function leave(id){if(!clients.delete(id))return false;publish();return true}
   function touch(id){const client=clients.get(id);if(!client)return false;client.seen=now();return true}
   function pose(id,value){
-    if(!validPose(value)||!touch(id))return false;
-    const {x,y,z,yaw,floor}=value;clients.get(id).pose={x,y,z,yaw,floor};publish();return true;
+    const client=clients.get(id),map=client&&getMap(value?.mapId??client.mapId);
+    if(!map||!validPose(value,map)||!touch(id))return false;
+    const {x,y,z,yaw,floor}=value;client.mapId=map.id;client.pose={x,y,z,yaw,floor};publish();return true;
   }
   function location(id,value){
     if(value!==null&&!validCell(value)||!touch(id))return false;
@@ -53,5 +56,5 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
     }
   }
   function subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener)}
-  return {join,leave,touch,pose,location,update,sweep,snapshot,subscribe};
+  return {join,leave,touch,pose,location,update,sweep,snapshot,snapshotFor:id=>snapshot(clients.get(id)?.mapId??DEFAULT_MAP.id),subscribe};
 }

@@ -1,7 +1,7 @@
-export function connectRoom({ onSnapshot = () => {}, onStatus = () => {} } = {}) {
+export function connectRoom({ onSnapshot = () => {}, onStatus = () => {}, mapId = 'osaka' } = {}) {
   let id = null, token = null, isClosed = false, pendingPose = null, poseBusy = false;
   let lastPoseSent = 0, locationCell=null;
-  const source = new EventSource('/api/events');
+  const source = new EventSource('/api/events?map='+encodeURIComponent(mapId));
   onStatus('connecting');
   source.addEventListener('welcome', e => {
     try {

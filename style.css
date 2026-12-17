@@ -18,3 +18,8 @@
 
 /* Show the consent UI from the first HTML paint, before scripts or WebGL. */
 #location-consent[open]{position:fixed;inset:0;margin:auto;height:max-content;max-height:calc(100% - 32px);overflow:auto;z-index:20}
+
+#tower-next{margin-left:auto;flex:none;white-space:nowrap;background:#142a3ce8;border-color:#819eb4aa;box-shadow:0 2px 12px #0004}
+#tower-next:disabled{opacity:.65;cursor:wait}
+#tower{white-space:nowrap;color:#fff}
+@media(max-width:540px){.hud{align-items:flex-start;gap:5px}.status{gap:6px;padding:8px;font-size:11px}.status button{min-height:34px}#tower-next{font-size:12px;padding:8px 10px;min-height:40px}}

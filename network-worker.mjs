@@ -1,6 +1,6 @@
-export function connectRoom({onSnapshot=()=>{},onStatus=()=>{}}={}){
+export function connectRoom({onSnapshot=()=>{},onStatus=()=>{},mapId='osaka'}={}){
   let id=null,ws=null,closed=false,timer=null,lastPose=null,lastSent=0,locationCell=null,locationDirty=false;
-  const url=new URL('/api/socket',location.href);url.protocol=url.protocol==='https:'?'wss:':'ws:';
+  const url=new URL('/api/socket',location.href);url.searchParams.set('map',mapId);url.protocol=url.protocol==='https:'?'wss:':'ws:';
   const send=(type,value)=>{if(ws?.readyState!==WebSocket.OPEN||!id||ws.bufferedAmount>65536)return false;try{ws.send(JSON.stringify({type,value}));return true}catch{return false}};
   let attempts=0,everConnected=false;
   const retry=()=>{if(closed)return;attempts++;if(attempts>5){onStatus('error');return}onStatus(everConnected?'reconnecting':'connecting');timer=setTimeout(open,Math.min(1000*2**attempts,10000))};
@@ -23,5 +23,5 @@ export function connectRoom({onSnapshot=()=>{},onStatus=()=>{}}={}){
   const flush=setInterval(()=>{if(locationDirty&&send('location',locationCell))locationDirty=false;if(lastPose&&Date.now()-lastSent>=90&&send('pose',lastPose)){lastSent=Date.now();lastPose=null}},50);
   const heartbeat=setInterval(()=>send('ping'),12000);
   function close(){if(closed)return;send('leave');closed=true;clearTimeout(timer);clearInterval(flush);clearInterval(heartbeat);if(ws)ws.close();id=null;globalThis.removeEventListener?.('pagehide',close);onStatus('closed')}
-  addEventListener('pagehide',close);open();return {get id(){return id},sendPose(value){lastPose={...value}},sendLocation(value){locationCell=value;locationDirty=true},close};
+  addEventListener('pagehide',close);open();return {get id(){return id},sendPose(value){lastPose={...value};if(value.mapId)url.searchParams.set('map',value.mapId)},sendLocation(value){locationCell=value;locationDirty=true},close};
 }
