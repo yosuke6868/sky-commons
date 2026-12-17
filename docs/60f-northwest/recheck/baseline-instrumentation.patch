@@ -1,0 +1,66 @@
+diff --git a/city.mjs b/city.mjs
+index fc42bd9..eb34f8d 100644
+--- a/city.mjs
++++ b/city.mjs
+@@ -108,9 +108,10 @@ async function groundTile(group,x,y,z,quality,light){
+   // Texture coordinates use GL bottom-up; invert the V coordinate explicitly for ImageBitmap.
+   const uvs=geo.attributes.uv;for(let i=0;i<uvs.count;i++)uvs.setY(i,1-uvs.getY(i));
+   tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=quality.anisotropy;tex.needsUpdate=true;
+-  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0x293445).lerp(new THREE.Color(0xe2dfd7),light.daylight)}));group.add(mesh);return mesh;
++  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0x293445).lerp(new THREE.Color(0xe2dfd7),light.daylight)}));mesh.userData.tileId=x+":"+y+":"+z;group.add(mesh);return mesh;
+ }
+ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}){
++  const northwest={value:0};
+   const mobile=quality===QUALITY.low||quality.name==='low';
+   const tiles=new TilesRenderer(mobile?'/assets/osaka-mobile-tiles.json':'/assets/osaka-near-tiles.json');tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
+   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
+@@ -133,9 +134,41 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
+     tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);overview.push(c);
+   }
+   tiles.downloadQueue.maxJobsPerOrigin=mobile?4:quality.name==='high'?10:6;tiles.parseQueue.maxJobs=mobile?1:quality.name==='high'?3:2;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
++  const nwCamera=new THREE.PerspectiveCamera(104,1,1,18000);
++  nwCamera.rotation.order='YXZ';nwCamera.rotation.set(-.40,.75,0);
++  let focused=false;
++  const priorityScore=tile=>{
++    const r=tile?.boundingVolume?.region;
++    if(!r)return 0;
++    const east=((r[0]+r[2])/2-SITE.lon*Math.PI/180)*6378137*Math.cos(SITE.lat*Math.PI/180);
++    const north=((r[1]+r[3])/2-SITE.lat*Math.PI/180)*6378137;
++    const radius=Math.hypot(east,north),along=(-east+north)*Math.SQRT1_2,across=Math.abs(east+north)*Math.SQRT1_2;
++    return along>0&&across<along*1.35+400&&radius<10000?2+1/(1+radius/1000):0;
++  };
++  for(const queue of [tiles.downloadQueue,tiles.parseQueue]){
++    const original=queue.priorityCallback;
++    queue.priorityCallback=(a,b)=>focused?priorityScore(a)-priorityScore(b)||original?.(a,b)||0:original?.(a,b)||0;
++  }
++  function focus(next){
++    if(next===focused)return;focused=next;
++    if(next){
++      for(const c of overview)tiles.deleteCamera(c);
++      tiles.setCamera(nwCamera);tiles.setResolution(nwCamera,mobile?340:650,mobile?340:650);
++      tiles.errorTarget=mobile?7:Math.min(quality.tiles,4);
++      tiles.errorFalloff=0;
++      tiles.loadSiblings=false;
++      tiles.lruCache.maxBytesSize=Math.max(quality.cache,mobile?192:quality.cache)*1024**2;
++    }else{
++      tiles.deleteCamera(nwCamera);
++      for(const c of overview){tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);}
++      tiles.errorTarget=quality.tiles;tiles.errorFalloff=mobile?18:3;tiles.loadSiblings=!mobile;
++      tiles.lruCache.maxBytesSize=quality.cache*1024**2;
++    }
++  }
++
+   let loaded=0,failed=0,ground=0,groundFailed=0;
+   const report=()=>onStatus({loaded,failed,ground,groundFailed});
+-  tiles.addEventListener('load-model',({scene:model})=>{model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid)});loaded++;report()});
++  tiles.addEventListener('load-model',({scene:model,url})=>{model.userData.sourceTile=url;model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid)});loaded++;report()});
+   tiles.addEventListener('load-error',()=>{failed++;report()});
+   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
+   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
+@@ -179,5 +212,5 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
+     }
+   }
+   for(let i=0;i<(mobile?3:quality.name==='high'?6:4);i++)run();
+-  let lastUpdate=-Infinity;return {resize(){tiles.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update()},get stats(){return {loaded,failed,ground,groundFailed}}};
++  let lastUpdate=-Infinity;return {setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus(northwest.value>.65&&Math.cos(camera.rotation.y-.75)>.18)},resize(){tiles.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update()},get stats(){return {loaded,failed,ground,groundFailed}}};
+ }
