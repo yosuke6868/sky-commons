@@ -7,12 +7,16 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node server.mjs",
+    "dev": "npm run build && node server.mjs",
     "test": "node --test *.test.mjs",
     "build": "node build.mjs",
     "deploy": "npm run build && npx --yes wrangler@4.170.0 deploy"
   },
   "dependencies": {
+    "3d-tiles-renderer": "0.5.5",
     "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
   }
 }

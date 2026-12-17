@@ -8,7 +8,7 @@ import { createRoom } from './room.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const defaultThree = resolve(root, 'node_modules/three');
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -35,10 +35,11 @@ function event(res, type, data) {
   return res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 function allowedStatic(path, threeRoot) {
+  if (path === '/city-runtime.mjs') return resolve(root, 'dist/city-runtime.mjs');
   if (path === '/') return resolve(root, 'index.html');
   if (path.startsWith('/vendor/three/')) {
     const rel = path.slice('/vendor/three/'.length);
-    if (!/^(?:build|examples\/jsm)\/[\w./-]+\.js$/.test(rel) || rel.split('/').includes('..')) return null;
+    if (!/^(?:build|examples\/jsm)\/[\w./-]+\.(?:js|wasm)$/.test(rel) || rel.split('/').includes('..')) return null;
     const file = resolve(threeRoot, rel);
     return file.startsWith(threeRoot + sep) ? file : null;
   }

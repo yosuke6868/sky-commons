@@ -6,16 +6,17 @@
 <meta name="color-scheme" content="dark">
 <title>COMMONS — Osaka</title>
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/":"/vendor/three/","three/addons/":"/vendor/three/examples/jsm/"}}</script>
 <script type="module" src="main.mjs"></script>
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>
 <div class="hud"><div class="status"><span id="connection" role="status">接続中…</span><span id="floor">60F</span></div><button id="menu" aria-label="操作案内">メニュー</button></div>
+<div class="credits">3D都市モデル：国土交通省 PLATEAU（2024年度）・空中写真／標高：国土地理院</div>
 <div id="reticle" aria-hidden="true"></div>
 <button id="action" hidden></button>
 <div class="touch-controls" aria-label="移動操作"><div id="stick" role="group" aria-label="移動スティック"><div id="knob"></div></div></div>
-<dialog id="welcome"><h1>COMMONS <small>OSAKA</small></h1><p>同じ空間を、自由に。</p><button id="enter">入場する</button><p class="note">大阪の実地景観データは未反映</p></dialog>
+<dialog id="welcome"><h1>COMMONS <small>OSAKA</small></h1><p>同じ空間を、自由に。</p><button id="enter">入場する</button><p class="note" id="city-status">大阪の景観を読み込み中…</p></dialog>
 <dialog id="help"><h2>操作</h2><p>PC：WASDで移動、マウスで視点、Eで設備を使う。Escでマウスを解除。</p><p>スマホ：左のスティックで移動、画面をなぞって視点を変える。注視した設備のボタンで操作。</p><button id="resume">戻る</button><button id="leave">退出</button></dialog>
 <dialog id="lift"><h2>エレベーター</h2><div class="floors"><button data-floor="61">屋上</button><button data-floor="60">60F</button><button data-floor="59">59F</button><button data-floor="58">58F</button></div><button id="cancel-lift">閉じる</button></dialog>
 <dialog id="cafe"><h2>カフェ</h2><p>ドリンクを受け取る</p><button id="coffee">コーヒー</button><button id="cancel-cafe">閉じる</button></dialog>
