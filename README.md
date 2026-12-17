@@ -39,15 +39,14 @@ npm test
 
 ## Cloudflare Workers Builds への公開
 
-公開用は Node ローカルサーバーではなく、Worker + Durable Object で単一の共有ルームを提供する。会員登録は不要。招待URLのクエリ `?invite=<招待キー>` を使用。招待キーは GitHub にコミットせず、Cloudflare の Worker ランタイムの Secret `SKY_INVITE` として設定する。未設定時はルーム接続不可。認証済みの Cloudflare アカウントで以下を実行：
+公開用は Node ローカルサーバーではなく、Worker + Durable Object で単一の共有ルームを提供する。会員登録・招待キーは不要。公開URLから誰でも入場できる。同時接続上限は30人。認証済みの Cloudflare アカウントで以下を実行：
 
 ```sh
 npm ci
 npm run build
 npx --yes wrangler@4.170.0 deploy
-npx --yes wrangler@4.170.0 secret put SKY_INVITE
 ```
 
-Git 連携で作成する場合は Cloudflare Dashboard → Workers & Pages → Create → Import a repository → `yosuke6868/sky-commons`。Worker 名 `sky-commons`、ルート `/`、Build command `npm run build`、Deploy command `npx --yes wrangler@4.170.0 deploy`。デプロイ後に `SKY_INVITE` を暗号化 Secret として設定し、公開 URL に `?invite=...` を付けて友人にのみ渡す。
+Git 連携で作成する場合は Cloudflare Dashboard → Workers & Pages → Create → Import a repository → `yosuke6868/sky-commons`。Worker 名 `sky-commons`、ルート `/`、Build command `npm run build`、Deploy command `npx --yes wrangler@4.170.0 deploy`。公開URLをそのまま共有する。
 
 WebSocket が切断されると共有状態から退出し、最後の接続が切れた時点で設備状態を初期化する。通信断の遅延検知・再デプロイ時の状態消失は試作の制約。Cloudflareの本番実行・複数端末確認は初回デプロイ後に実施する。

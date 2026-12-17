@@ -1,20 +1,16 @@
 export function connectRoom({onSnapshot=()=>{},onStatus=()=>{}}={}){
-  const invite=new URL(location.href).searchParams.get('invite');
   let id=null,ws=null,closed=false,timer=null,lastPose=null,pendingItem=new Map(),lastSent=0;
-  const url=new URL('/api/socket',location.href);url.protocol=url.protocol==='https:'?'wss:':'ws:';if(invite)url.searchParams.set('invite',invite);
+  const url=new URL('/api/socket',location.href);url.protocol=url.protocol==='https:'?'wss:':'ws:';
   const send=(type,value,itemId)=>{if(ws?.readyState!==WebSocket.OPEN||!id||ws.bufferedAmount>65536)return false;try{ws.send(JSON.stringify({type,value,itemId}));return true}catch{return false}};
   let attempts=0,everConnected=false;
   const retry=()=>{if(closed)return;attempts++;if(attempts>5){onStatus('error');return}onStatus(everConnected?'reconnecting':'connecting');timer=setTimeout(open,Math.min(1000*2**attempts,10000))};
   async function open(){
     if(closed)return;
-    if(!invite){onStatus('invite');return}
     onStatus(everConnected?'reconnecting':'connecting');
-    const check=new URL('/api/check',location.href);check.searchParams.set('invite',invite);
+    const check=new URL('/api/check',location.href);
     try {
       const response=await fetch(check,{cache:'no-store',signal:AbortSignal.timeout(8000)});
       if(closed)return;
-      if(response.status===503){onStatus('unconfigured');return}
-      if(response.status===403){onStatus('denied');return}
       if(!response.ok){retry();return}
       ws=new WebSocket(url);
       ws.addEventListener('message',e=>{let message;try{message=JSON.parse(e.data)}catch{return}

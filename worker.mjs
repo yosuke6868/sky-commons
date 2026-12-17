@@ -39,10 +39,8 @@ export default {async fetch(request,env){
     const check=url.pathname==='/api/check',origin=request.headers.get('Origin');
     const reply=(message,status)=>new Response(message,{status,headers:{'Cache-Control':'no-store'}});
     if((!check||origin)&&origin!==url.origin)return reply('Forbidden origin',403);
-    if(!env.SKY_INVITE)return reply('Invite secret is not configured',503);
-    if(url.searchParams.get('invite')!==env.SKY_INVITE)return reply('Invite required',403);
     if(check)return reply('OK',200);
-    // Do not forward invite credentials to room state.
+    // Do not forward arbitrary query parameters to room state.
     const target=new URL(request.url);target.search='';
     return env.ROOM.get(env.ROOM.idFromName('commons')).fetch(new Request(target,request));
   }
