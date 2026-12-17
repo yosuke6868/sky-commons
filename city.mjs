@@ -19,7 +19,7 @@ function patchMaterial(material,light,hasBatch){
     shader.fragmentShader='uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       // The fictional occupied tower replaces only the overlapping upper portion of the surveyed tower.
-      if(abs(vOsaka.x)<53.0 && abs(vOsaka.z)<53.0 && vOsaka.y>-40.0) discard;
+      if(abs(vOsaka.x)<100.0 && abs(vOsaka.z)<100.0 && vOsaka.y>-65.0) discard;
       ${facade?`
       float buildingSeed=fract(sin(vBuilding*19.297+7.93)*43758.5453);
       vec3 palette=mix(vec3(.45,.51,.54),vec3(.92,.83,.72),buildingSeed);
@@ -47,7 +47,7 @@ function patchMaterial(material,light,hasBatch){
       totalEmissiveRadiance+=vec3(.95,.54,.22)*mix(.10,win*step(.58,seed),detail)*(1.-osakaDaylight)*.78;}
     `);
   };
-  material.customProgramCacheKey=()=> (facade?'osaka-untextured-v5':'osaka-textured-v3')+(hasBatch?'-batch':'');
+  material.customProgramCacheKey=()=> (facade?'osaka-untextured-v6':'osaka-textured-v4')+(hasBatch?'-batch':'');
   if(facade&&material.color){material.color.setHex(0xa6a6a0);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
   material.needsUpdate=true;
 }
