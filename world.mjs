@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {QUALITY,osakaLight,leafGeometry,createPerson} from './graphics.mjs';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const WIDTH = 32, DEPTH = 26, VOID_X = 7, VOID_Z = 5;
@@ -29,7 +30,7 @@ function texture(paint, size = 256, repeat = 1) {
   return image;
 }
 
-function materials() {
+function materials(quality,onVisualChange) {
   const rand = seededRandom();
   const stone = texture((ctx,n)=>{
     ctx.fillStyle='#b4afa6';ctx.fillRect(0,0,n,n);
@@ -63,18 +64,18 @@ function materials() {
   },256,1);
   const m = (color, roughness = .65, metalness = 0, other = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...other });
-  return {
+  const result = {
     stone: m(stone ? 0xe6e2da : 0xb8b1a5, .46, .05, stone ? { map: stone, bumpMap:stone, bumpScale:.022 } : {}),
     deck: m(wood ? 0xffffff : 0x8e6d53, .67, .02, wood ? { map: wood,bumpMap:wood,bumpScale:.015 } : {}),
-    concrete: m(0xc9bdac, .70), ceiling: m(0xd8d2c6, .82),
+    concrete: m(0xc9bdac, .70,0,stone?{map:stone}: {}), ceiling: m(0xd8d2c6, .82),
     carpet:m(0xd6d0c5,.96,0,carpet?{map:carpet,bumpMap:carpet,bumpScale:.013}:{}),
     marble:m(0xffffff,.28,.02,marble?{map:marble,bumpMap:marble,bumpScale:.004}:{}), bronze:m(0x9a7550,.32,.73),
     slate:m(0x687071,.86,0,roof?{map:roof,bumpMap:roof,bumpScale:.016}:{}), soil:m(0x392c22,.95), foliage:m(0xb3c7a2,.78),
     metal: m(0x72797b, .25, .72), trim: m(0x141b21, .35, .5),
     cream: m(0xb6b3ae, .72), fabric: new THREE.MeshPhysicalMaterial({color:0xa6947e,roughness:.88,sheen:1,sheenColor:new THREE.Color(0xc8b8a1),sheenRoughness:.8,...(fabric?{map:fabric,bumpMap:fabric,bumpScale:.006}:{})}),
     leather: m(0x454141, .55), timber: m(0xc5a482, .52, .02, wood ? {map:wood} : {}),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x8fbfcd, transparent: true, opacity: .11,
-      roughness: .085, metalness: .35, side: THREE.DoubleSide, depthWrite: false }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x8fbfcd, transparent: true, opacity: .065,
+      roughness: .07, metalness: .10, side: THREE.DoubleSide, depthWrite: false }),
     glassFloor: new THREE.MeshPhysicalMaterial({ color: 0x7ba6b4, transparent: true, opacity: .28,
       roughness: .12, metalness: .15, side: THREE.DoubleSide, depthWrite: false }),
     lamp: m(0xe7d6ae, .5, 0, { emissive: 0xffd7a3, emissiveIntensity: 1.7 }),
@@ -83,12 +84,41 @@ function materials() {
     pot: m(0x4e514f, .85), ceramic: m(0xe8dfd0, .27),
     coffee: m(0x4b2d1a, .3), skin: m(0xc79882, .8)
   };
+  // Local CC0 photograph-derived PBR sets. Keep the original procedural texture
+  // as a fallback until each complete set is ready; no remote runtime dependency.
+  if(globalThis.document){
+    const loader=new THREE.TextureLoader(),cache=new Map();
+    const apply=(material,key,tint,scale=1)=>{
+      if(!cache.has(key)){
+        cache.set(key,Promise.all(['color','normal','roughness'].map(kind=>loader.loadAsync('/assets/pbr/'+key+'-'+kind+'.webp').then(t=>{
+          t.colorSpace=kind==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;
+          t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=quality.anisotropy;t.name=key+'-'+kind;return t;
+        }))));
+      }
+      cache.get(key).then(([color,normal,roughness])=>{
+        material.map=color;material.normalMap=normal;material.roughnessMap=roughness;
+        material.bumpMap=null;material.normalScale.set(scale,scale);material.color.setHex(tint);
+        material.needsUpdate=true;onVisualChange();
+      }).catch(e=>console.warn('PBR fallback',key,e));
+    };
+    apply(result.stone,'stone',0xe3ded3,.48);
+    apply(result.marble,'marble',0xf8f5e9,.20);
+    apply(result.deck,'wood',0xd7ae83,.66);
+    apply(result.timber,'wood',0xb38b65,.42);
+    apply(result.fabric,'fabric',0xc6baa8,.44);
+    apply(result.slate,'roof',0x828b8c,.42);
+    // Columns use clean architectural plaster rather than the coarse floor finish.
+    result.concrete.map=null;result.concrete.color.setHex(0xc2beb4);
+  }
+  result.marble.roughness=.34;result.marble.envMapIntensity=1.4;
+  result.bronze.envMapIntensity=1.3;
+  return result;
 }
 
 function attachBox(parent, mat, x, y, z, width, height, depth, rotation = 0) {
   const geo = new THREE.BoxGeometry(width, height, depth);
   // Texture scale follows metres, not the size of each slab or furniture face.
-  if(mat.map && mat.map.isCanvasTexture){
+  if(mat.map || mat.normalMap){
     const uv=geo.attributes.uv, normal=geo.attributes.normal, pos=geo.attributes.position;
     for(let i=0;i<uv.count;i++){
       if(Math.abs(normal.getY(i))>.5)uv.setXY(i,(pos.getX(i)+x)/3.2,(pos.getZ(i)+z)/3.2);
@@ -123,7 +153,7 @@ function signage(parent, text, x, y, z, width, height, rotation = 0) {
 
 function landscape(scene,light) {
   scene.background = new THREE.Color(0x101b34).lerp(new THREE.Color(0xb6c8d8),light.daylight);
-  scene.fog = new THREE.FogExp2(new THREE.Color(0x182238).lerp(new THREE.Color(0xc4d2dc),light.daylight), .000060);
+  scene.fog = new THREE.FogExp2(new THREE.Color(0x182238).lerp(new THREE.Color(0xc4d2dc),light.daylight), .000047);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(29500, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { low: { value: new THREE.Color(0x202b40).lerp(new THREE.Color(0xd6e0e5),light.daylight) }, high: { value: new THREE.Color(0x071227).lerp(new THREE.Color(0x729dca),light.daylight) }, daylight:{value:light.daylight} },
@@ -132,9 +162,9 @@ function landscape(scene,light) {
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       void main(){vec3 d=normalize(direction);float a=smoothstep(-.06,.69,d.y);vec3 c=mix(low,high,a);
-      float sun=max(0.,dot(d,normalize(vec3(-.72,.43,.55))));c+=daylight*(vec3(.23,.15,.06)*pow(sun,16.)+vec3(1.5,1.2,.75)*pow(sun,1800.));
-      if(d.y>.035){vec2 p=d.xz/(d.y+.16)*3.;float n=noise(p)*.55+noise(p*2.3)*.27+noise(p*5.1)*.12;
-      float cloud=smoothstep(.52,.75,n)*smoothstep(.035,.24,d.y);c=mix(c,mix(vec3(.05,.07,.12),vec3(.88,.90,.93),daylight),cloud*.76);}
+      float sun=max(0.,dot(d,normalize(vec3(-.72,.43,.55))));c+=daylight*(vec3(.15,.10,.05)*pow(sun,22.)+vec3(1.5,1.2,.75)*pow(sun,1800.));
+      if(d.y>.035){vec2 p=d.xz/(d.y+.16)*3.;float n=noise(p)*.55+noise(p*2.3)*.27+noise(p*5.1)*.12+noise(p*12.7)*.06;
+      float cloud=smoothstep(.55,.77,n)*smoothstep(.035,.24,d.y);c=mix(c,mix(vec3(.05,.07,.12),vec3(.88,.90,.93),daylight),cloud*.76);}
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }`
@@ -147,15 +177,15 @@ function landscape(scene,light) {
   scene.add(tower);
 }
 
-export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}) {
-  const mat = materials(), interactables = [], colliders = [], objects = new Map();
+export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new Date(),'day'),onVisualChange=()=>{}}={}) {
+  const mat = materials(quality,onVisualChange), interactables = [], colliders = [], objects = new Map();
   const root = new THREE.Group(); root.name = 'commons-architecture'; scene.add(root);
   landscape(scene,light);
-  scene.add(new THREE.HemisphereLight(0xdceaff, 0x988779, .22+.53*light.daylight));
-  const moon = new THREE.DirectionalLight(0xffebd6, 1.38*light.daylight); moon.position.set(-55, 25, 35); moon.castShadow=false;moon.shadow.mapSize.set(2048,2048);
+  scene.add(new THREE.HemisphereLight(0xdceaff, 0x988779, .14+.38*light.daylight));
+  const moon = new THREE.DirectionalLight(0xffebd6, 1.12*light.daylight); moon.position.copy(light.sunDirection).multiplyScalar(65); moon.castShadow=false;moon.shadow.mapSize.set(2048,2048);
   Object.assign(moon.shadow.camera,{left:-26,right:26,top:28,bottom:-28,near:1,far:120});
   moon.shadow.normalBias=.02;moon.shadow.bias=-.0003;scene.add(moon);
-  const fill = new THREE.DirectionalLight(0xffe4c5, .16+.16*light.daylight); fill.position.set(20, 15, 30); scene.add(fill);
+  const fill = new THREE.DirectionalLight(0xffe4c5, .08+.11*light.daylight); fill.position.set(20, 15, 30); scene.add(fill);
   // A floor-local light supplies furniture shadows without upper floors blocking it.
   const interiorKey = new THREE.DirectionalLight(0xffecd1,.82);
   interiorKey.castShadow=true;interiorKey.shadow.mapSize.set(quality.shadowSize,quality.shadowSize);
@@ -168,12 +198,12 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     const lamp=new THREE.PointLight(0xffdfae,0,12,2);scene.add(lamp);return {lamp,x,z};
   });
   function lightFloor(floor){
-    const y=floorHeight(floor);interiorKey.position.set(-12,y+4.2,8);interiorKey.target.position.set(0,y,0);
+    const y=floorHeight(floor);interiorKey.position.set(-12,y+4.0,8);interiorKey.target.position.set(0,y,0);
     interiorKey.target.updateMatrixWorld();interiorKey.shadow.needsUpdate=true;
-    interiorKey.intensity=floor===61?1.9*light.daylight+.12:.65+.90*light.daylight;
+    interiorKey.intensity=floor===61?1.9*light.daylight+.12:.48+.62*light.daylight;
     for(const {lamp,x,z} of lampPools){
       lamp.position.set(x,y+(floor===61?.35:4.05),z);
-      lamp.intensity=floor===61?light.night*14:16+light.night*(floor===59?82:64);
+      lamp.intensity=floor===61?light.night*14:12+light.night*(floor===59?100:76);
     }
   }
   lightFloor(60);
@@ -284,6 +314,49 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
   }
 
   LEVELS.forEach(floorSlab);
+  // Continuous real-depth architectural sections: laminated architraves, lower
+  // sill reveal, structural ring, and contrasting floor-specific ceilings.
+  for(const floor of [58,59,60]){
+    const y=floorHeight(floor), soffit=floor===59?mat.timber:floor===58?mat.bronze:mat.ceiling;
+    for(const z of [-12.78,12.78]){
+      attachBox(root,mat.trim,0,y+4.32,z,31.8,.25,.25);
+      attachBox(root,soffit,0,y+4.20,z*.96,31.6,.09,.38);
+      attachBox(root,mat.lamp,0,y+4.175,z*.94,31.2,.025,.035);
+    }
+    for(const x of [-15.78,15.78]){
+      attachBox(root,mat.trim,x,y+4.32,0,.25,.25,25.7);
+      attachBox(root,soffit,x*.97,y+4.20,0,.38,.09,25.6);
+      attachBox(root,mat.lamp,x*.95,y+4.175,0,.035,.025,25.2);
+    }
+    for(const z of [-5.1,5.1]){
+      attachBox(root,soffit,0,y+4.36,z,14.15,.30,.48);
+      attachBox(root,mat.trim,0,y+4.185,z,13.8,.055,.13);
+      attachBox(root,mat.lamp,0,y+4.15,z,13.5,.025,.065);
+    }
+    for(const x of [-7.15,7.15]){
+      attachBox(root,soffit,x,y+4.36,0,.48,.30,10.25);
+      attachBox(root,mat.trim,x,y+4.185,0,.13,.055,9.9);
+      attachBox(root,mat.lamp,x,y+4.15,0,.065,.025,9.7);
+    }
+  }
+  // 58F garden: a light, open timber pergola suspended from the atrium rim,
+  // and long restaurant ceiling blades rather than obstructive walls.
+  for(const z of [-4.65,4.65])for(let x=-6.5;x<=6.5;x+=.55)
+    attachBox(root,mat.timber,x,4.18,z,.10,.24,.75);
+  for(const z of [-9.1,9.1])for(let x=-14.6;x<=14.6;x+=1.1)
+    attachBox(root,mat.timber,x,4.28,z,.085,.25,2.2);
+  // 59F: richer coffered lounge soffits and hotel-style dark ceiling border.
+  for(const z of [-9.2,9.2])for(const x of [-11.6,-4,4,11.6]){
+    attachBox(root,mat.trim,x,9.32,z,3.64,.15,2.1);
+    attachBox(root,mat.bronze,x,9.23,z,3.45,.085,1.9);
+    attachBox(root,mat.ceiling,x,9.18,z,3.20,.085,1.65);
+  }
+  // 60F: bright gallery ceiling rhythm, recessed tracks, and panoramic glass.
+  for(const z of [-10.4,10.4])for(let x=-14.4;x<=14.4;x+=2.4){
+    attachBox(root,mat.ceiling,x,14.29,z,2.22,.16,3.8);
+    attachBox(root,mat.trim,x,14.195,z,.056,.04,3.6);
+  }
+
   for(const z of [-5.16,5.16]){
     attachBox(root,mat.bronze,0,4.60,z,14.1,.18,.15);
     attachBox(root,mat.lamp,0,4.52,z,13.8,.025,.05);
@@ -309,10 +382,36 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     signage(core, floor === 61 ? 'ROOF' : `${floor}F`, 0, 2.75, -.17, 1.9, .50);
     interactive(core, { id: `lift-${floor}`, kind: 'lift', label: 'エレベーター', floor, x: 0, z: -10.5, y });
     solid(floor, 0, -10.98, 3.8, 1.0);
-    const point = new THREE.PointLight(0xffd9b1, 28+45*light.night, 12, 2);
+    const point = new THREE.PointLight(0xffd9b1, 12+24*light.night, 6, 2);
     point.position.set(-5, y + 3.7, floor === 61 ? 9 : -8); root.add(point);
   }
 
+  // Photograph-derived furniture assets, each loaded once and cloned. The existing
+  // interaction root, collision footprint and seat origin remain unchanged.
+  const visualAssets=new Map(),visualReplacements=[];
+  function replaceVisual(group,asset,width,height,depth){
+    if(!globalThis.document||quality.name==='low')return;
+    visualReplacements.push({group,asset,width,height,depth});
+  }
+  function loadVisuals(){
+    if(!visualReplacements.length)return;
+    const loader=new GLTFLoader();
+    for(const spec of visualReplacements){
+      if(!visualAssets.has(spec.asset))visualAssets.set(spec.asset,loader.loadAsync('/assets/models/'+spec.asset+'.glb'));
+      visualAssets.get(spec.asset).then(({scene:model})=>{
+        const visual=model.clone(true),bounds=new THREE.Box3().setFromObject(visual),size=bounds.getSize(new THREE.Vector3());
+        if(Math.min(size.x,size.y,size.z)<.001)throw Error('Empty furniture');
+        visual.scale.set(spec.width/size.x,spec.height/size.y,spec.depth/size.z);
+        visual.updateMatrixWorld(true);const fitted=new THREE.Box3().setFromObject(visual),c=fitted.getCenter(new THREE.Vector3());
+        visual.position.sub(new THREE.Vector3(c.x,fitted.min.y,c.z));
+        visual.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+        // Keep the contact-shadow plane, remove procedural geometry from
+        // raycasting instead of hiding it (Raycaster ignores visibility).
+        for(const old of [...spec.group.children])if(old.material!==shadeMat)spec.group.remove(old);
+        spec.group.add(visual);onVisualChange();
+      }).catch(e=>console.warn('Furniture fallback',spec.asset,e));
+    }
+  }
   function chair(floor, id, x, z, yaw = 0) {
     const group = new THREE.Group(); group.rotation.y = yaw;
     contact(group,1.1,1.1);cushioned(group,mat.fabric,0,.49,0,.58,.14,.55);
@@ -321,6 +420,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
       attachBox(group, mat.metal, dx, .22, dz, .06, .44, .06);
     interactive(group, { id, kind: 'seat', label: '椅子', floor, x, z, seatHeight: .55 });
     solid(floor, x, z, .55, .55);
+    replaceVisual(group,'dining_chair_02',.57,1.04,.58);
   }
   function bench(floor, id, x, z, yaw = 0) {
     const g = new THREE.Group(); g.rotation.y = yaw;
@@ -352,6 +452,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     }
     interactive(g, { id, kind: 'seat', label: 'ベンチ', floor, x, z, seatHeight: .58 });
     solid(floor, x, z, 1.8, .65);
+    if(floor===59)replaceVisual(g,'sofa_03',1.92,1.07,.68);
   }
   function table(floor, id, x, z) {
     const g = new THREE.Group();
@@ -373,26 +474,27 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     if(!inset){contact(g,1.3,1.3);
     cylinder(g, mat.pot, 0, .29, 0, .35, .58, .25,32);
     cylinder(g, mat.soil, 0, .58, 0, .32, .018);}
-    const trunk=cylinder(g,mat.timber,0,.98,0,.023,1.36,.049,12);trunk.rotation.z=.045;
+    const trunk=cylinder(g,mat.soil,0,.98,0,.023,1.36,.049,12);trunk.rotation.z=.045;
     const leafGeo=leafGeometry(),count=quality.leafCount;
     const leaves=new THREE.InstancedMesh(leafGeo,mat.leaf,count),dummy=new THREE.Object3D(),color=new THREE.Color();
-    const branches=12;
+    const branches=18;
     for(let b=0;b<branches;b++){
-      const angle=b*2.399+rnd()*.45,h=.76+b*.094,r=.20+.36*Math.sin(b/branches*Math.PI);
+      const angle=b*2.399+rnd()*.45,h=.72+b*.067,r=.16+.47*Math.sin(b/branches*Math.PI);
       const dx=Math.cos(angle)*r,dz=Math.sin(angle)*r;
       const branch=cylinder(g,mat.timber,dx*.5,h+.13,dz*.5,.006,Math.hypot(r,.26),.014,8);
       branch.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,.26,dz).normalize());
     }
     for(let i=0;i<count;i++){
-      const b=i%branches,angle=b*2.399,h=.76+b*.094,r=.20+.36*Math.sin(b/branches*Math.PI),a=angle+(rnd()-.5)*1.8,t=.45+rnd()*.73;
+      const b=i%branches,angle=b*2.399,h=.72+b*.067,r=.16+.47*Math.sin(b/branches*Math.PI),a=angle+(rnd()-.5)*1.8,t=.45+rnd()*.73;
       dummy.position.set(Math.cos(a)*r*t,h+.22+rnd()*.27,Math.sin(a)*r*t);
-      const size=.15+rnd()*.17;dummy.scale.set(size*.65,size,size);
+      const size=.13+rnd()*.22;dummy.scale.set(size*.65,size,size);
       dummy.rotation.set((rnd()-.5)*1.2,-a+Math.PI/2,(rnd()-.5)*.95);
       dummy.updateMatrix();leaves.setMatrixAt(i,dummy.matrix);
-      color.setHSL(.20+rnd()*.11,.36+rnd()*.27,.35+rnd()*.22);leaves.setColorAt(i,color);
+      color.setHSL(.21+rnd()*.085,.34+rnd()*.32,.25+rnd()*.21);leaves.setColorAt(i,color);
     }
     leaves.computeBoundingSphere();g.add(leaves);
     g.position.set(x, floorHeight(floor), z); root.add(g); solid(floor, x, z, .70, .70);
+    if(!inset&&(quality.name==='high'||(quality.name==='medium'&&x<0&&z<0)))replaceVisual(g,'potted_plant_02',.95,1.95,.95);
   }
   for (const z of [-3.4, 3.4]) for (const x of [-5.5, 5.5]) plant(58, x, z);
   for (const [i, x] of [-11.6, -8.8, 8.8, 11.6].entries()) {
@@ -523,6 +625,14 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     const g=new THREE.Group();g.position.set(x,0,0);root.add(g);
     const gravel=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.045,1),mat.stone,180),d=new THREE.Object3D(),r=seededRandom(x+100);
     for(let i=0;i<180;i++){d.position.set((r()-.5)*1.18,.55,(r()-.5)*2.36);d.scale.setScalar(.65+r()*.8);d.rotation.set(r(),r(),r());d.updateMatrix();gravel.setMatrixAt(i,d.matrix)}g.add(gravel);
+    const groundcover=new THREE.InstancedMesh(leafGeometry(),mat.leaf,quality.name==='high'?380:quality.name==='medium'?220:110);
+    const green=new THREE.Color();
+    for(let i=0;i<groundcover.count;i++){
+      d.position.set((r()-.5)*1.18,.58+r()*.08,(r()-.5)*2.36);
+      const width=.07+r()*.09,length=.15+r()*.20;d.scale.set(width,width,length);
+      d.rotation.set(-.6+r()*1.2,r()*Math.PI*2,-.50+r());d.updateMatrix();
+      groundcover.setMatrixAt(i,d.matrix);green.setHSL(.20+r()*.10,.44+r()*.2,.24+r()*.13);groundcover.setColorAt(i,green);
+    }groundcover.computeBoundingSphere();g.add(groundcover);
     for(const side of [-1,1])attachBox(g,mat.bronze,side*.74,.51,0,.035,.05,2.72);
   }
   // Restaurant banquettes gain upholstered backs and brass feet; café gets espresso machine detail.
@@ -532,6 +642,15 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     cylinder(cafe,mat.ceramic,x,1.23,.48,.075,.10,.06,24);
   }
   for(const x of [-.5,0,.5])cylinder(cafe,mat.ceramic,x,1.30,.0,.095,.18,.065,24);
+  // Non-interactive detail attached to existing counter: steam wand, cup rack,
+  // brass pull handles, illuminated menu, appliance feet and drip tray.
+  attachBox(cafe,mat.metal,-1.83,1.215,.34,.82,.04,.39);
+  attachBox(cafe,mat.trim,-1.83,1.27,.35,.73,.032,.33);
+  for(let i=0;i<8;i++)attachBox(cafe,mat.metal,-2.14+i*.088,1.292,.34,.024,.014,.28);
+  const wand=cylinder(cafe,mat.metal,-1.44,1.34,.47,.018,.25,.018,16);wand.rotation.z=-.28;
+  for(let i=0;i<4;i++)cylinder(cafe,mat.ceramic,-2.08+i*.13,1.68,.09,.065,.09,.055,20);
+  for(const x of [-2.6,2.6])attachBox(cafe,mat.bronze,x,.89,.55,.04,.30,.08);
+
   // 59F: dark timber ceiling and real pendant volumes as a contrast to the light observatory.
   for(const z of [-8.3,8.3])for(const x of [-12,-8,8,12]){
     cylinder(root,mat.bronze,x,8.9,z,.017,.95,.017,12);
@@ -545,10 +664,12 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
   }
   // Roof: a visual landing-area marking on the west strip; the central safety void stays intact.
   const pad=new THREE.Group();pad.position.set(-11.5,15.028,0);root.add(pad);
-  const marking=new THREE.MeshStandardMaterial({color:0xe2e5d9,roughness:.94});
-  const ring=new THREE.Mesh(new THREE.RingGeometry(3.31,3.42,96),marking);ring.rotation.x=-Math.PI/2;pad.add(ring);
-  for(const x of [-.63,.63])attachBox(pad,marking,x,.002,0,.24,.012,2.5);
-  attachBox(pad,marking,0,.002,0,1.34,.012,.24);
+  const marking=new THREE.MeshStandardMaterial({color:0xe2e5d9,roughness:.94,emissive:0x30352a,emissiveIntensity:light.night*.12});
+  const padBase=new THREE.Mesh(new THREE.CircleGeometry(3.73,96),new THREE.MeshStandardMaterial({color:0x304345,roughness:.92}));
+  padBase.rotation.x=-Math.PI/2;padBase.position.y=-.009;pad.add(padBase);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(3.31,3.42,96),marking);ring.rotation.x=-Math.PI/2;ring.position.y=.006;pad.add(ring);
+  for(const x of [-.63,.63])attachBox(pad,marking,x,.012,0,.24,.012,2.5);
+  attachBox(pad,marking,0,.012,0,1.34,.012,.24);
   for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
     const x=Math.cos(angle)*3.68,z=Math.sin(angle)*3.68;
     cylinder(pad,mat.trim,x,.035,z,.10,.07,.10,16);
@@ -617,5 +738,6 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     root.add(batch);
   }
   root.traverse(o=>{if(o.isMesh&&!o.material?.transparent){o.receiveShadow=true;o.castShadow=true}});
-  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.12:-.09}}, walkable, lightFloor, update() {}, setItem };
+  loadVisuals();
+  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.22:-.09}}, walkable, lightFloor, update() {}, setItem };
 }

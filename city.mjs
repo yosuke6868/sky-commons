@@ -21,55 +21,77 @@ function patchMaterial(material,light,hasBatch){
       // The fictional occupied tower replaces only the overlapping upper portion of the surveyed tower.
       if(abs(vOsaka.x)<100.0 && abs(vOsaka.z)<100.0 && vOsaka.y>-65.0) discard;
       ${facade?`
+      // Stable per-feature variations: retain surveyed footprints and roof heights.
       float buildingSeed=fract(sin(vBuilding*19.297+7.93)*43758.5453);
-      vec3 palette=mix(vec3(.45,.51,.54),vec3(.92,.83,.72),buildingSeed);
-      diffuseColor.rgb*=palette;
-      if(abs(vOsakaNormal.y)>.65)diffuseColor.rgb*=vec3(.64,.66,.65);
-      if(abs(vOsakaNormal.y)<0.42){
+      float type=fract(buildingSeed*7.731);
+      vec3 palette=mix(vec3(.38,.43,.47),vec3(.94,.86,.72),buildingSeed);
+      if(type<.23)palette=mix(vec3(.23,.32,.37),vec3(.46,.54,.58),buildingSeed);
+      if(type>.78)palette=mix(vec3(.42,.29,.22),vec3(.79,.68,.56),buildingSeed);
+      float grain=fract(sin(dot(floor(vOsaka.xz*3.)+floor(vOsaka.y*3.),vec2(12.9898,78.233)))*43758.5453);
+      float grainFade=1.-smoothstep(.1,.8,length(fwidth(vOsaka)));
+      diffuseColor.rgb*=palette*(.92+.12*grain*grainFade);
+      if(abs(vOsakaNormal.y)>.65){
+        vec2 roof=fract(vOsaka.xz/(2.3+type*4.));
+        float seams=1.-smoothstep(.018,.07,min(min(roof.x,1.-roof.x),min(roof.y,1.-roof.y)));
+        diffuseColor.rgb*=mix(vec3(.56,.60,.61),vec3(.29,.31,.32),type)*mix(1.,.76,seams*grainFade);
+      }
+      if(abs(vOsakaNormal.y)<.42){
         float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;
-        vec2 grid=fract(vec2(u/3.2,(vOsaka.y+350.0)/3.6));
-        vec2 aa=max(fwidth(vec2(u/3.2,(vOsaka.y+350.0)/3.6)),vec2(.003));
-        float w=smoothstep(.22-aa.x,.22+aa.x,grid.x)*(1.-smoothstep(.79-aa.x,.79+aa.x,grid.x));
-        w*=smoothstep(.28-aa.y,.28+aa.y,grid.y)*(1.-smoothstep(.80-aa.y,.80+aa.y,grid.y));
-        w=mix(w,.30,smoothstep(.12,.50,max(aa.x,aa.y)));
-        float rnd=fract(sin(dot(floor(vec2(u/3.2,(vOsaka.y+350.0)/3.6)),vec2(12.9898,78.233)))*43758.5453);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.19,.24)+rnd*.045,w*.83);
-        // Occupancy is illustrative on untextured surveyed buildings, not real-time data.
-        float occupied=step(.58,rnd);
-        diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.83,.51,.20), w*occupied*(1.-osakaDaylight)*.72);
+        float bay=mix(2.05,4.6,buildingSeed), storey=mix(2.75,4.2,type);
+        vec2 coord=vec2(u/bay,(vOsaka.y+350.)/storey);
+        vec2 grid=fract(coord), aa=max(fwidth(coord),vec2(.003));
+        float edge=type<.23?.08:.21, top=type<.23?.91:.77;
+        float w=smoothstep(edge-aa.x,edge+aa.x,grid.x)*(1.-smoothstep(1.-edge-aa.x,1.-edge+aa.x,grid.x));
+        w*=smoothstep(.24-aa.y,.24+aa.y,grid.y)*(1.-smoothstep(top-aa.y,top+aa.y,grid.y));
+        float rnd=fract(sin(dot(floor(coord)+vBuilding,vec2(12.9898,78.233)))*43758.5453);
+        float mullion=1.-smoothstep(.018,.045,abs(grid.x-.5));
+        vec3 glass=mix(vec3(.075,.12,.15),vec3(.26,.38,.48),rnd)*(.75+.25*abs(vOsakaNormal.z));
+        glass=mix(glass,vec3(.34,.33,.30),mullion*step(.66,type)*.7);
+        float lintel=smoothstep(.88,.95,grid.y)*(1.-smoothstep(.12,.65,aa.y));
+        diffuseColor.rgb*=1.-lintel*.19;
+        w=mix(w,mix(.27,.59,1.-step(.23,type)),smoothstep(.12,.50,max(aa.x,aa.y)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,glass,w*.88);
+        float occupied=step(.69,rnd);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.62,.35),w*occupied*(1.-osakaDaylight)*.65);
       }`:''}
     `);
     if(facade && shader.fragmentShader.includes('#include <emissivemap_fragment>')) shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      if(abs(vOsakaNormal.y)<.42){float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;vec2 grid=fract(vec2(u/3.2,(vOsaka.y+350.)/3.6));
-      float win=step(.22,grid.x)*step(grid.x,.79)*step(.28,grid.y)*step(grid.y,.80);
-      float seed=fract(sin(dot(floor(vec2(u/3.2,(vOsaka.y+350.)/3.6)),vec2(12.9898,78.233)))*43758.5453);
-      float detail=1.-smoothstep(.22,.65,max(fwidth(u/3.2),fwidth(vOsaka.y/3.6)));
-      totalEmissiveRadiance+=vec3(.95,.54,.22)*mix(.10,win*step(.58,seed),detail)*(1.-osakaDaylight)*.78;}
+      if(abs(vOsakaNormal.y)<.42){
+        float b=fract(sin(vBuilding*19.297+7.93)*43758.5453),type=fract(b*7.731);
+        float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;
+        vec2 coord=vec2(u/mix(2.05,4.6,b),(vOsaka.y+350.)/mix(2.75,4.2,type));
+        vec2 grid=fract(coord);float e=type<.23?.08:.21,t=type<.23?.91:.77;
+        float win=step(e,grid.x)*step(grid.x,1.-e)*step(.24,grid.y)*step(grid.y,t);
+        float seed=fract(sin(dot(floor(coord)+vBuilding,vec2(12.9898,78.233)))*43758.5453);
+        float detail=1.-smoothstep(.15,.65,max(fwidth(coord.x),fwidth(coord.y)));
+        vec3 lamp=mix(vec3(1.,.55,.22),vec3(.66,.81,1.),step(.85,seed));
+        totalEmissiveRadiance+=lamp*mix(.095,win*step(.69,seed),detail)*(1.-osakaDaylight)*1.25;
+      }
     `);
   };
-  material.customProgramCacheKey=()=> (facade?'osaka-untextured-v6':'osaka-textured-v4')+(hasBatch?'-batch':'');
-  if(facade&&material.color){material.color.setHex(0xa6a6a0);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
+  material.customProgramCacheKey=()=> (facade?'osaka-untextured-v7':'osaka-textured-v4')+(hasBatch?'-batch':'');
+  if(facade&&material.color){material.color.setHex(0xe2e0da);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
   material.needsUpdate=true;
 }
 async function image(url){const r=await fetch(url,{mode:'cors',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('image '+r.status);return createImageBitmap(await r.blob())}
 const demCache=new Map();
-function demTile(x,y){
-  const key=x+':'+y;
+function demTile(x,y,z=13){
+  const key=z+':'+x+':'+y;
   if(!demCache.has(key))demCache.set(key,(async()=>{
     try{
-      const bmp=await image(`${GSI}/dem_png/13/${x}/${y}.png`);
+      const bmp=await image(`${GSI}/dem_png/${z}/${x}/${y}.png`);
       const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bmp,0,0,256,256);bmp.close();return ctx.getImageData(0,0,256,256).data;
     }catch{return null}
   })());
   return demCache.get(key);
 }
 async function groundTile(group,x,y,z,quality,light){
-  const segments=12,positions=[],uv=[],indices=[],factor=2**(z-13);
+  const segments=12,positions=[],uv=[],indices=[],demZ=Math.min(z,13),factor=2**(z-demZ);
   const px=Math.floor(x/factor),py=Math.floor(y/factor);
   let photo=await image(`${GSI}/seamlessphoto/${z}/${x}/${y}.jpg`).catch(()=>null),sourceFactor=1;
-  if(!photo&&z===13){sourceFactor=2;photo=await image(`${GSI}/seamlessphoto/12/${Math.floor(x/2)}/${Math.floor(y/2)}.jpg`).catch(()=>null);}
+  if(!photo&&z<=13){sourceFactor=2;photo=await image(`${GSI}/seamlessphoto/${z-1}/${Math.floor(x/2)}/${Math.floor(y/2)}.jpg`).catch(()=>null);}
   if(!photo)return null;
-  const pixels=await demTile(px,py);
+  const pixels=await demTile(px,py,demZ);
   function height(u,v){
     if(!pixels)return 38;
     const U=((x+u)/factor-px)*255,V=((y+v)/factor-py)*255;
@@ -103,14 +125,14 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   // The built-in distance-priority path requests selected near ground leaves
   // before high-error, sparse ancestor meshes in distant districts.
   tiles.loadAncestors=false;tiles.loadSiblings=!mobile;
-  tiles.errorFalloff=mobile?18:8;tiles.errorFalloffDensity=.00015;
+  tiles.errorFalloff=mobile?18:3;tiles.errorFalloffDensity=mobile?.00015:.000065;
   // Coarse all-direction coverage prevents a completely empty skyline when changing view.
   const overview=[];
   for(let i=0;i<4;i++){
     const c=new THREE.PerspectiveCamera(100,1,1,18000);c.rotation.order='YXZ';c.rotation.set(-.40,i*Math.PI/2,0);
     tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);overview.push(c);
   }
-  tiles.downloadQueue.maxJobsPerOrigin=mobile?6:12;tiles.parseQueue.maxJobs=mobile?2:4;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
+  tiles.downloadQueue.maxJobsPerOrigin=mobile?4:quality.name==='high'?10:6;tiles.parseQueue.maxJobs=mobile?1:quality.name==='high'?3:2;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
   let loaded=0,failed=0,ground=0,groundFailed=0;
   const report=()=>onStatus({loaded,failed,ground,groundFailed});
   tiles.addEventListener('load-model',({scene:model})=>{model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid)});loaded++;report()});
@@ -118,17 +140,20 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
   // has arrived; avoids coplanar overlap and holes under partial tile failures.
-  const jobs=[],baseZ=13,radius=mobile?3:4,maximum=mobile?16:17;
+  const jobs=[],baseZ=12,radius=quality.name==='high'?3:2,maximum=mobile?16:quality.name==='high'?18:17;
+  const terrainBudget=mobile?55:quality.name==='high'?195:100;
+  let reservedLeaves=(radius*2+1)**2;
   const cx=Math.floor(tileX(SITE.lon,baseZ)),cy=Math.floor(tileY(SITE.lat,baseZ));
   const distance=(x,y,z)=>Math.hypot(x+.5-tileX(SITE.lon,z),y+.5-tileY(SITE.lat,z))/2**(z-baseZ);
   function refine(x,y,z){
     if(z>=maximum)return false;
     const px=tileX(SITE.lon,z),py=tileY(SITE.lat,z);
     const d=Math.hypot(Math.max(x-px,px-x-1,0),Math.max(y-py,py-y-1,0));
-    return d<({13:.58,14:1.0,15:1.05,16:1.1}[z]||0);
+    return d<({12:quality.name==='high'?1.6:.75,13:1.1,14:.95,15:.95,16:.8,17:.55}[z]||0);
   }
   function enqueueChildren(parent){
-    if(!refine(parent.x,parent.y,parent.z))return;
+    if(!refine(parent.x,parent.y,parent.z)||reservedLeaves+3>terrainBudget)return;
+    reservedLeaves+=3;
     const siblingSet={parent,children:[],done:0};
     for(let dx=0;dx<2;dx++)for(let dy=0;dy<2;dy++){
       const node={x:parent.x*2+dx,y:parent.y*2+dy,z:parent.z+1,set:siblingSet};siblingSet.children.push(node);jobs.push(node);
@@ -147,12 +172,12 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
           if(set.children.every(c=>c.mesh)){
             removeMesh(set.parent.mesh);
             for(const child of set.children){child.mesh.visible=true;enqueueChildren(child);}
-          }else for(const child of set.children)removeMesh(child.mesh);
+          }else {reservedLeaves-=3;for(const child of set.children)removeMesh(child.mesh);}
         }
       }else if(node.mesh)enqueueChildren(node);
       report();
     }
   }
-  for(let i=0;i<6;i++)run();
+  for(let i=0;i<(mobile?3:quality.name==='high'?6:4);i++)run();
   let lastUpdate=-Infinity;return {resize(){tiles.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update()},get stats(){return {loaded,failed,ground,groundFailed}}};
 }
