@@ -21,13 +21,16 @@ function patchMaterial(material){
       ${facade?`if(abs(vOsakaNormal.y)<0.42){
         float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;
         vec2 grid=fract(vec2(u/3.2,(vOsaka.y+350.0)/3.6));
-        float w=step(.22,grid.x)*step(grid.x,.79)*step(.28,grid.y)*step(grid.y,.80);
+        vec2 aa=max(fwidth(vec2(u/3.2,(vOsaka.y+350.0)/3.6)),vec2(.003));
+        float w=smoothstep(.22-aa.x,.22+aa.x,grid.x)*(1.-smoothstep(.79-aa.x,.79+aa.x,grid.x));
+        w*=smoothstep(.28-aa.y,.28+aa.y,grid.y)*(1.-smoothstep(.80-aa.y,.80+aa.y,grid.y));
+        w=mix(w,.30,smoothstep(.12,.50,max(aa.x,aa.y)));
         float rnd=fract(sin(dot(floor(vec2(u/3.2,(vOsaka.y+350.0)/3.6)),vec2(12.9898,78.233)))*43758.5453);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.10,.15,.19)+rnd*.07,w*.76);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.19,.24)+rnd*.045,w*.65);
       }`:''}
     `);
   };
-  material.customProgramCacheKey=()=>facade?'osaka-untextured-v2':'osaka-textured-v2';
+  material.customProgramCacheKey=()=>facade?'osaka-untextured-v3':'osaka-textured-v2';
   if(facade&&material.color)material.color.setHex(0xb0b0aa);
   material.needsUpdate=true;
 }
@@ -64,10 +67,11 @@ async function groundTile(group,x,y,z){
   const tex=new THREE.Texture(photo);tex.flipY=false; // ImageBitmap is uploaded with its original top-down orientation.
   // Texture coordinates use GL bottom-up; invert the V coordinate explicitly for ImageBitmap.
   const uvs=geo.attributes.uv;for(let i=0;i<uvs.count;i++)uvs.setY(i,1-uvs.getY(i));
-  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;tex.needsUpdate=true;
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;tex.needsUpdate=true;
   const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,color:0xc7c5bd}));group.add(mesh);return true;
 }
 export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{}}={}){
+  const mobile=globalThis.matchMedia?.('(pointer:coarse)').matches??false;
   const tiles=new TilesRenderer(ROOT);tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
@@ -77,14 +81,14 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{}}={}){
     if(center)result.scene.position.add(new THREE.Vector3(...center));
   }}));
   tiles.manager.addHandler(/\.(gltf|glb)$/i,gltf);
-  tiles.setCamera(camera);tiles.setResolutionFromRenderer(camera,renderer);tiles.errorTarget=18;
+  tiles.setCamera(camera);tiles.setResolutionFromRenderer(camera,renderer);tiles.errorTarget=mobile?18:9;
   // Coarse all-direction coverage prevents a completely empty skyline when changing view.
   const overview=[];
   for(let i=0;i<4;i++){
     const c=new THREE.PerspectiveCamera(100,1,1,18000);c.rotation.order='YXZ';c.rotation.set(-.13,i*Math.PI/2,0);
-    tiles.setCamera(c);tiles.setResolution(c,160,160);overview.push(c);
+    tiles.setCamera(c);tiles.setResolution(c,mobile?128:220,mobile?128:220);overview.push(c);
   }
-  tiles.downloadQueue.maxJobsPerOrigin=6;tiles.parseQueue.maxJobs=2;tiles.lruCache.minBytesSize=96*1024**2;tiles.lruCache.maxBytesSize=160*1024**2;
+  tiles.downloadQueue.maxJobsPerOrigin=6;tiles.parseQueue.maxJobs=2;tiles.lruCache.minBytesSize=(mobile?96:192)*1024**2;tiles.lruCache.maxBytesSize=(mobile?160:320)*1024**2;
   let loaded=0,failed=0,ground=0,groundFailed=0;
   const report=()=>onStatus({loaded,failed,ground,groundFailed});
   tiles.addEventListener('load-model',({scene:model})=>{model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m)});loaded++;report()});

@@ -29,3 +29,16 @@ test('entrance looks along the interior, not straight out of the north glass',()
  const root=scene.getObjectByName('commons-architecture');
  assert.ok(r.intersectObject(root,true).some(hit=>hit.distance<12&&!hit.object.material.transparent));
 });
+test('floor-local shadows track the selected level and static meshes are batched',()=>{
+  const scene=new THREE.Scene(),world=createWorld(scene);
+  const shadow=scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
+  assert.ok(shadow);
+  for(const f of [58,59,60,61]){
+    world.lightFloor(f);
+    assert.equal(shadow.target.position.y,world.floorHeight(f));
+    assert.equal(shadow.shadow.needsUpdate,true);
+  }
+  const architecture=scene.getObjectByName('commons-architecture');
+  assert.ok(architecture.children.some(o=>o.name==='static-architecture-batch'));
+  for(const item of world.interactables)assert.equal(item.mesh.parent,architecture);
+});
