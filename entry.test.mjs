@@ -20,7 +20,7 @@ test('location consent is prompted on entry, with an explicit opt-out and no ini
  assert.match(html,/<dialog open id="location-consent"/);assert.match(html,/<button id="location-decline" autofocus>共有しない/);
  assert.match(html,/<button id="share-location" hidden>共有停止/);
  const entry=await readFile(new URL('./location-entry.mjs',import.meta.url),'utf8');
- assert.ok(html.indexOf('src="location-entry.mjs?v=16"')<html.indexOf('src="main.mjs?v=16"'));
+ assert.ok(html.indexOf('src="location-entry.mjs?v=17"')<html.indexOf('src="main.mjs?v=17"'));
  assert.match(entry,/decide\(true\)/);assert.match(entry,/decide\(false\)/);
  assert.match(entry,/consent.showModal\(\)/);
  assert.ok(!main.includes('watchPosition'));assert.ok(main.includes('attachLocationSender'));
