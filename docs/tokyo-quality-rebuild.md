@@ -1,0 +1,11 @@
+# Tokyo quality rebuild
+- Shared Harukas PBR materials (photographic CC0 texture sets), warm light pools, sky/fog, glazing, floor-local shadows.
+- Bundled 2025 PLATEAU LOD1 survey meshes, 209 tiles, seven districts; near-priority, supporting both towers even if the external tile service fails. Coordinates use WGS84 and are quantized to 0.25 m. The source triangles remain; this is not a hand-generated street layout. LOD1 is a block model, not an exact textured façade.
+- Original architectural tower interpretations replace the immediately overlapping upper survey geometry. Mori JP's LOD1 feature (Minato data65, source batch 146, packed feature 460) includes a broad podium prism; its upper portion is masked so it cannot enclose the occupied lobby. Other surveyed buildings remain.
+- GSI seamlessphoto, road-color masks and DEM tiles: cached near/distant day and artistic night images. The nighttime window/road lighting is estimated, not measured imagery. Terrain elevation uses GSI DEM plus approximate ellipsoid offset. All seven districts are locally cached at mixed LOD1 tile depths; other districts can load remotely.
+- Reproduce from repo root:
+  - `python scripts/fetch-tokyo-survey.py /tmp/tokyo-real`
+  - `node scripts/pack-tokyo-survey.mjs /tmp/tokyo-real`
+  - `SKY_ATLAS_CITY=tokyo python scripts/generate-night-atlas.py`
+  - `python scripts/generate-tokyo-dem.py`
+- Source URLs pinned in tokyo-survey-sources.json. Attribution: 国土交通省 PLATEAU 2025・国土地理院タイルを加工。

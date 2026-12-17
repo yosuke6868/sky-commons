@@ -9,7 +9,7 @@ import {STATIC_FILES} from './static-files.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const defaultThree = resolve(root, 'node_modules/three');
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.b3dm': 'application/octet-stream', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gz': 'application/octet-stream', '.b3dm': 'application/octet-stream', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -45,7 +45,7 @@ function allowedStatic(path, threeRoot) {
     return file.startsWith(threeRoot + sep) ? file : null;
   }
   if(!STATIC_FILES.includes(path.slice(1))&&path!=='/network.mjs'&&
-      (!/^\/assets\/[\w./-]+\.(?:png|jpe?g|webp|b3dm|glb|gltf|json)$/.test(path)||path.split('/').includes('..')))return null;
+      (!/^\/assets\/[\w./-]+\.(?:png|jpe?g|webp|b3dm|glb|gltf|json|gz)$/.test(path)||path.split('/').includes('..')))return null;
   const file = resolve(root, path.slice(1));
   return file.startsWith(root + sep) ? file : null;
 }

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import {attachBox,cylinder,signage,seededRandom,texture} from './world-primitives.mjs';
 import {ecef,earthToLocal} from './geo.mjs';
 import {TOKYO_SITE,AZABUDAI_SITE} from './maps.mjs';
+import {materials} from './world-materials.mjs';
+import {landscape} from './world.mjs';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const metal=(color,roughness=.38,metalness=.55)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const lamp=(color=0xffdfb2)=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:2,roughness:.52});
@@ -28,12 +31,13 @@ export function makeTokyoTower(root,origin,active,light){
   const corners=r=>[[-r,-r],[r,-r],[r,r],[-r,r]];
   for(let i=0;i<levels.length-1;i++){
     const [a,r]=levels[i],[b,s]=levels[i+1],m=mats[Math.floor((a+7)/36)%2],p=corners(r),q=corners(s);
+    if(active&&(a===146||a===245))continue; // Playable panoramic bands remain unobstructed.
     for(let j=0;j<4;j++){
       const k=(j+1)%4;
       beam(group,m,[p[j][0],a,p[j][1]],[q[j][0],b,q[j][1]],Math.max(.25,r*.095));
       beam(group,m,[p[j][0],a,p[j][1]],[p[k][0],a,p[k][1]],Math.max(.22,r*.05));
       // Keep the deck's panoramic window band open in the playable tower.
-      if(!(active&&(a===146||a===245))){
+      {
         beam(group,m,[p[j][0],a,p[j][1]],[q[k][0],b,q[k][1]],Math.max(.18,r*.045));
         beam(group,m,[p[k][0],a,p[k][1]],[q[j][0],b,q[j][1]],Math.max(.18,r*.045));
       }
@@ -72,19 +76,24 @@ function makeAzabudaiTower(root,origin,active,light){
   mesh.computeBoundingSphere();
   return {update(){lit.emissiveIntensity=light.night*1.3;mesh.visible=light.night>.10;}};
 }
-export function createTokyoWorld(scene,{map,quality,light}){
+export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}){
   const isTower=map.id==='tokyo-tower',root=new THREE.Group(),colliders=[],interactables=[];
   root.name=map.id+' architecture';scene.add(root);
-  const background=new THREE.Color(),fog=new THREE.FogExp2(0x98adc0,.000049);scene.background=background;scene.fog=fog;
-  const hemi=new THREE.HemisphereLight(0xe1efff,0xb29c83,1),sun=new THREE.DirectionalLight(0xffeed7,2.0);
+  const mat=materials(quality,onVisualChange),updateLandscape=landscape(scene,light,{includeTower:false,groundY:-map.site.height-45});
+  const hemi=new THREE.HemisphereLight(0xdceaff,0x988779,.4),sun=new THREE.DirectionalLight(0xffebd6,1.12);
   scene.add(hemi,sun);
-  const floorTex=texture((ctx,n)=>{ctx.fillStyle=isTower?'#9a9791':'#b8ad97';ctx.fillRect(0,0,n,n);const r=seededRandom(94);for(let i=0;i<15000;i++){const v=Math.floor(95+r()*100);ctx.fillStyle='rgba('+v+','+v+','+v+',.11)';ctx.fillRect(r()*n,r()*n,1+r()*4,1+r()*3)}ctx.strokeStyle='#ffffff35';for(let p=0;p<n;p+=128){ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,n);ctx.stroke();ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(n,p);ctx.stroke()}},512,3);
-  const floorMat=new THREE.MeshStandardMaterial({color:isTower?0x949ca1:0xc2b4a1,map:floorTex||null,roughness:.53,metalness:.06});
-  const finish=metal(isTower?0xe7e5dd:0x9e8b72,.58,.13),frame=metal(isTower?0x343c42:0x5c5147,.32,.65);
-  const accent=metal(isTower?0xdf512b:0x977759,.37,.47),ceiling=metal(isTower?0xd8d9d9:0x6c5746,.78,.02);
-  const glow=lamp(isTower?0xe6f4ff:0xffd4a1),glass=new THREE.MeshPhysicalMaterial({color:0xbdd8e4,transparent:true,opacity:.047,roughness:.13,metalness:.13,side:THREE.DoubleSide,depthWrite:false});
-  const black=metal(0x252b32,.55,.15),fabric=metal(isTower?0x3c525c:0x81715e,.92,0),plants=metal(0x36583a,.86,0);
-  const interior=new THREE.PointLight(0xffe5ca,50,25,2);scene.add(interior);
+  const floorMat=mat.nwStone,finish=mat.marble,frame=mat.nwFrame,accent=mat.bronze,ceiling=mat.ceiling;
+  const glow=mat.lamp,glass=mat.nwGlass,black=mat.trim,fabric=mat.fabric,plants=mat.leaf;
+  const pools=Array.from({length:4},()=>{const p=new THREE.PointLight(0xffdfae,0,14,2);scene.add(p);return p});
+  const key=new THREE.DirectionalLight(0xffecd1,.8);
+  key.castShadow=true;key.shadow.mapSize.set(quality.shadowSize,quality.shadowSize);
+  Object.assign(key.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:.2,far:50});
+  key.shadow.normalBias=.018;scene.add(key,key.target);
+  function seat(x,y,z,w,d){
+    attachBox(root,mat.deck,x,y+.17,z,w-.10,.33,d-.10);
+    const cushion=new THREE.Mesh(new RoundedBoxGeometry(w,.21,d,3,.09),fabric);
+    cushion.position.set(x,y+.43,z);cushion.castShadow=true;root.add(cushion);
+  }
   function solid(floor,x,z,w,d){colliders.push({floor,minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2})}
   for(const floor of map.levels){
     const d=map.deck(floor),y=d.y,points=perimeter(d.width,d.depth,d.chamfer),h=isTower?3.35:4.55;
@@ -126,19 +135,18 @@ export function createTokyoWorld(scene,{map,quality,light}){
         for(const z of [-7,7])for(let x=-8;x<=8;x+=4){attachBox(root,frame,x,y+h-.09,z,3.7,.10,.23);attachBox(root,glow,x,y+h-.15,z,3.35,.05,.10)}
         for(const x of [-7,7])for(let z=-4;z<=4;z+=4){attachBox(root,frame,x,y+h-.09,z,.23,.10,3.7);attachBox(root,glow,x,y+h-.15,z,.10,.05,3.35)}
 
-        for(const z of [-7.8,7.8])for(const x of [-4,4]){attachBox(root,fabric,x,y+.37,z,2.3,.34,.64);attachBox(root,black,x,y+.13,z,2.1,.26,.43);solid(floor,x,z,2.3,.70)}
+        for(const z of [-7.8,7.8])for(const x of [-4,4]){seat(x,y,z,2.3,.70);solid(floor,x,z,2.3,.70)}
         for(const [x,z] of [[8,6],[8,-6]]){attachBox(root,frame,x,y+.018,z,1.8,.04,2.15);attachBox(root,glass,x,y+.045,z,1.65,.018,2);}
       }else{
-        const mirror=metal(0xb7d0df,.08,.9);
+        const mirror=mat.metal;
         for(let i=0;i<8;i++){const a=i*Math.PI/4;const facet=new THREE.Mesh(new THREE.ConeGeometry(.95,.36,3),mirror);facet.rotation.set(Math.PI,0,a);facet.position.set(Math.sin(a)*4,y+h-.12,Math.cos(a)*4);root.add(facet)}
       }
       signage(root,'TOKYO TOWER',0,y+2.7,-coreD/2-.04,3,.48,Math.PI);
     }else{
       // Azabudai: long clear glazing, timber ceiling rhythm, low seating and planters.
-      for(let x=-15;x<=15;x+=.65){attachBox(root,ceiling,x,y+h-.115,0,.17,.15,d.depth-.6);}
+      for(let x=-15;x<=15;x+=.65){attachBox(root,mat.timber,x,y+h-.115,0,.17,.15,d.depth-.6);}
       for(const z of [-8.2,8.2])for(const x of [-12,0,12]){
-        attachBox(root,finish,x,y+.18,z,2.8,.36,.86);
-        attachBox(root,fabric,x,y+.43,z,2.65,.18,.82);
+        seat(x,y,z,2.8,.86);
         solid(floor,x,z,2.8,.86);
       }
       for(const x of [-15,15]){
@@ -150,13 +158,14 @@ export function createTokyoWorld(scene,{map,quality,light}){
       signage(root,'SKY LOBBY',0,y+3.0,-coreD/2-.045,3,.55,Math.PI);
     }
   }
+  root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;if(o.geometry.type!=='ExtrudeGeometry')o.castShadow=true}});
   const tower=makeTokyoTower(scene,geoPoint(TOKYO_SITE,map.site),isTower,light);
   const azabudai=makeAzabudaiTower(scene,geoPoint(AZABUDAI_SITE,map.site),!isTower,light);
-  function lightFloor(floor){interior.position.set(0,map.floorHeight(floor)+3,3)}
+  let activeFloor=map.entryFloor;
+  function lightFloor(floor){activeFloor=floor;const d=map.deck(floor),y=d.y,h=isTower?3.35:4.55;key.position.set(-d.width*.36,y+h-.2,d.depth*.33);key.target.position.set(0,y,0);key.target.updateMatrixWorld();key.shadow.needsUpdate=true;for(let i=0;i<4;i++)pools[i].position.set((i%2?1:-1)*d.width*.32,y+h-.2,(i<2?1:-1)*d.depth*.32)}
   function updateLight(){
-    background.setHex(0x131d35).lerp(new THREE.Color(0xb6ccdf),light.daylight);fog.color.copy(background);
-    hemi.intensity=.35+.55*light.daylight;sun.position.copy(light.sunDirection).multiplyScalar(60);sun.intensity=.12+1.5*light.daylight;
-    interior.intensity=12+60*light.night;glow.emissiveIntensity=.45+1.35*light.night;tower.update();azabudai.update();
+    updateLandscape();hemi.intensity=.14+.38*light.daylight;sun.position.copy(light.sunDirection).multiplyScalar(65);sun.intensity=1.12*light.daylight;
+    key.intensity=.48+.62*light.daylight;for(const p of pools)p.intensity=12+76*light.night;glow.emissiveIntensity=.65+1.05*light.night;tower.update();azabudai.update();
   }
   const spawn=floor=>{const p=map.spawnPose(floor);return new THREE.Vector3(p.x,p.y,p.z)};
   lightFloor(map.entryFloor);updateLight();

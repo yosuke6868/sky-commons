@@ -7,12 +7,14 @@ import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {ecef,earthToLocal,tileX,tileY,tileLat,tileLon} from './geo.mjs';
 import {TOKYO_SITE,AZABUDAI_SITE} from './maps.mjs';
 import {NIGHT_BUILDINGS_GLSL} from './night-city.mjs';
+import survey from './assets/tokyo-survey/manifest.json';
+import atlases from './assets/tokyo-night-atlas.json';
 
 const GSI='https://cyberjapandata.gsi.go.jp/xyz';
 const point=(site,matrix)=>ecef(site.lat,site.lon,site.ground).applyMatrix4(matrix);
 export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatus=()=>{}}){
   const matrix=earthToLocal(map.site),tower=point(TOKYO_SITE,matrix),azabudai=point(AZABUDAI_SITE,matrix);
-  const tiles=new TilesRenderer('/assets/tokyo-tiles.json');tiles.group.applyMatrix4(matrix);tiles.group.name='PLATEAU Tokyo 2025';scene.add(tiles.group);
+  const tiles=new TilesRenderer('/assets/tokyo-distant-tiles.json');tiles.group.applyMatrix4(matrix);tiles.group.name='PLATEAU Tokyo 2025';scene.add(tiles.group);
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
   gltf.register(parser=>({name:'CESIUM_RTC',afterRoot(result){const center=parser.json.extensions?.CESIUM_RTC?.center;if(center)result.scene.position.add(new THREE.Vector3(...center))}}));
@@ -24,6 +26,8 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
   const overview=[];
   for(let i=0;i<4;i++){const c=new THREE.PerspectiveCamera(100,1,1,18000);c.rotation.order='YXZ';c.rotation.set(-.30,i*Math.PI/2,0);tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);overview.push(c)}
   let disposed=false,loaded=0,coarseLoaded=0,failed=0,ground=0,groundFailed=0;
+  const localDistricts=new Set(),local=new THREE.Group();local.name='PLATEAU Tokyo packaged survey';scene.add(local);
+  local.applyMatrix4(matrix.clone().multiply(earthToLocal(TOKYO_SITE).invert()));
   const report=()=>{if(!disposed)onStatus({loaded:loaded+coarseLoaded,failed,ground,groundFailed})};
   function prepare(model){
     if(disposed)return;
@@ -44,12 +48,34 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
             vec3 t=vCity-towerOrigin;vec3 a=vCity-azabudaiOrigin;
             if(abs(t.x)<44. && abs(t.z)<44. && t.y>38.)discard;
             if(abs(a.x)<27. && abs(a.z)<24. && a.y>32.)discard;
+            #ifdef PACKAGED_SURVEY
+              // The surveyed Mori JP feature merges the tower and its broad podium
+              // into one LOD1 prism. Replace this feature above the podium only.
+              if(abs(vFeature-460.)<.1 && abs(a.x)<100. && abs(a.z)<100. && a.y>32.)discard;
+            #endif
             float id=vFeature+nightHash(floor(vCity.xz/32.))*100.;
-            outgoingLight=mix(nightHaze(nightBuildingRadiance(vCity,diffuseColor.rgb,id),vCity),outgoingLight,daylight);
+            #ifdef PACKAGED_SURVEY
+              id=vFeature;
+            #endif
+            vec3 norm=normalize(cross(dFdx(vCity),dFdy(vCity)));
+            vec3 day=outgoingLight;
+            #ifdef PACKAGED_SURVEY
+              float tone=nightHash(vec2(vFeature,17.));
+              float wall=1.-smoothstep(.22,.75,abs(norm.y));
+              float u=abs(norm.x)>abs(norm.z)?vCity.z:vCity.x;
+              vec2 grid=vec2(u/mix(2.2,3.8,tone),(vCity.y+350.)/mix(2.8,3.9,tone));
+              vec2 aa=max(fwidth(grid),vec2(.008));
+              float windowMask=pulseCoverage(grid.x,aa.x,.24,.76)*pulseCoverage(grid.y,aa.y,.23,.77);
+              vec3 stone=mix(vec3(.24,.27,.30),vec3(.66,.61,.53),tone);
+              vec3 glass=mix(vec3(.065,.105,.16),vec3(.22,.30,.36),tone);
+              vec3 facade=mix(stone,glass,windowMask*.84)*(.76+.24*abs(norm.z));
+              day=mix(mix(vec3(.13,.15,.17),vec3(.46,.45,.42),tone),facade,wall);
+            #endif
+            outgoingLight=mix(nightHaze(nightBuildingRadiance(vCity,diffuseColor.rgb,id),vCity),day,daylight);
             #include <opaque_fragment>
           `);
         };
-        m.customProgramCacheKey=()=>hasBatch?'tokyo-2025-batch':'tokyo-2025';m.needsUpdate=true;
+        m.customProgramCacheKey=()=> (hasBatch?'tokyo-2025-batch':'tokyo-2025')+(m.defines?.PACKAGED_SURVEY!==undefined?'-packed':'');m.needsUpdate=true;
       }
     });
   }
@@ -63,89 +89,84 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
   skyline.manager.addHandler(/\.(gltf|glb)$/i,gltf);skyline.setCamera(camera);skyline.setResolutionFromRenderer(camera,renderer);skyline.errorTarget=100;
   skyline.addEventListener('load-model',({scene:model,url,tile})=>{prepare(model);const id=districtId(url)||districtId(tile?.content?.uri);if(id)fallbacks.set(id,model);coarseLoaded++;report()});
   skyline.addEventListener('dispose-model',({scene:model})=>{for(const [id,m] of fallbacks)if(m===model)fallbacks.delete(id)});
-  // Two levels of real aerial imagery. Near tiles draw above the base mosaic;
-  // the base remains visible while finer tiles load (or if a request fails).
+  const controller=new AbortController();
   const terrain=new THREE.Group();terrain.name='GSI Tokyo aerial terrain';scene.add(terrain);
-  const controller=new AbortController(),queue=[],jobs=mobile?3:5;
-  const matUniform=light.daylightUniform;
-  const demCache=new Map();
-  function aerialMaterial(tex){
-    const mat=new THREE.MeshBasicMaterial({map:tex,color:0xeae5db});
-    mat.onBeforeCompile=shader=>{
-      shader.uniforms.daylight=matUniform;
-      shader.fragmentShader='uniform float daylight;\n'+shader.fragmentShader;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-        vec3 aerial=diffuseColor.rgb;
-        float lum=dot(aerial,vec3(.2126,.7152,.0722));
-        float saturation=max(aerial.r,max(aerial.g,aerial.b))-min(aerial.r,min(aerial.g,aerial.b));
-        float built=smoothstep(.14,.65,lum)*(1.-smoothstep(.10,.38,saturation));
-        vec3 night=aerial*.085+vec3(.018,.021,.027)+built*vec3(.38,.24,.12);
-        outgoingLight=mix(night,outgoingLight,daylight);
-        #include <opaque_fragment>
-      `);
-    };mat.customProgramCacheKey=()=> 'tokyo-aerial-night1';return mat;
-  }
-  // A locally packaged genuine GSI mosaic renders even if the upstream
-  // aerial service is blocked. Texture is shared by both Tokyo towers.
-  new THREE.TextureLoader().load('/assets/tokyo-aerial-12.webp',tex=>{
-    if(disposed){tex.dispose();return}tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=quality.anisotropy;
-    const n=36,pos=[],uv=[],idx=[];
-    for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-      const u=i/n,v=j/n,p=ecef(tileLat(1612+v*3,12),tileLon(3636+u*3,12),30).applyMatrix4(matrix);
-      pos.push(p.x,p.y,p.z);uv.push(u,1-v);
-      if(i<n&&j<n){const k=j*(n+1)+i;idx.push(k,k+n+1,k+1,k+1,k+n+1,k+n+2)}
+  // Each pack is sorted nearest first. Exact surveyed triangles, independent
+  // of the external service; old coarse district model stays until loaded.
+  const packedMaterial=new THREE.MeshBasicMaterial({color:0xb9b6ad,side:THREE.DoubleSide});
+  packedMaterial.defines={PACKAGED_SURVEY:1};
+  async function loadSurvey(){
+    for(const file of survey.files){
+      if(disposed)return;
+      try{
+        const res=await fetch('/assets/tokyo-survey/'+file.name,{signal:controller.signal});
+        if(!res.ok)throw Error('survey '+res.status);
+        const raw=await res.arrayBuffer(),header=new Uint8Array(raw,0,2);
+        const buffer=header[0]===31&&header[1]===139?await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():raw;
+        if(disposed)return;
+        const v=new DataView(buffer);let p=0;
+        while(p<buffer.byteLength){
+          const n=v.getUint32(p,true),count=v.getUint32(p+4,true),id=String(v.getUint32(p+8,true));
+          const base=[v.getInt32(p+16,true),v.getInt32(p+20,true),v.getInt32(p+24,true)];
+          p+=28;const positions=new Float32Array(n*3),batch=new Float32Array(n),indices=n>65535?new Uint32Array(count):new Uint16Array(count);
+          for(let i=0;i<n*3;i++)positions[i]=(base[i%3]+v.getInt16(p+i*2,true))*.25;p+=n*6;
+          for(let i=0;i<n;i++)batch[i]=v.getUint16(p+i*2,true);p+=n*2;
+          for(let i=0;i<count;i++){indices[i]=n>65535?v.getUint32(p,true):v.getUint16(p,true);p+=n>65535?4:2}
+          const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('_batchid',new THREE.BufferAttribute(batch,1));geo.setIndex(new THREE.BufferAttribute(indices,1));geo.computeBoundingSphere();
+          const mesh=new THREE.Mesh(geo,packedMaterial);mesh.name='PLATEAU '+id;local.add(mesh);prepare(mesh);localDistricts.add(id);loaded++;
+        }
+        report();
+      }catch(e){if(!disposed){failed++;console.warn('Tokyo survey fallback',e);report()}}
     }
-    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
-    const mesh=new THREE.Mesh(geo,aerialMaterial(tex));mesh.name='Tokyo cached aerial mosaic';terrain.add(mesh);ground++;report();
-  },undefined,()=>{groundFailed++;report()});
-  async function bitmap(url){
-    const response=await fetch(url,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(18000)]),mode:'cors'});
-    if(!response.ok)throw Error(String(response.status));return createImageBitmap(await response.blob());
   }
-  function dem(x,y,z){
-    const k=[x,y,z].join(':');
-    if(!demCache.has(k))demCache.set(k,(async()=>{try{
-      const b=await bitmap(GSI+'/dem_png/'+z+'/'+x+'/'+y+'.png'),c=document.createElement('canvas');c.width=c.height=256;
-      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(b,0,0);b.close();return ctx.getImageData(0,0,256,256).data;
-    }catch{return null}})());
-    return demCache.get(k);
+  void loadSurvey();
+  // Local day/night atlases use real aerial photography and GSI road masks.
+  // Night lighting is estimated, not a measured night photograph.
+  const loader=new THREE.TextureLoader();
+  let elevation=null;
+  async function dem(){
+    try{const image=await loader.loadAsync('/assets/tokyo-dem-13.png');const c=document.createElement('canvas');c.width=768;c.height=512;const ctx=c.getContext('2d');ctx.drawImage(image.image,0,0);elevation=ctx.getImageData(0,0,c.width,c.height).data;image.dispose()}catch{}
   }
-  function addJobs(z,r){
-    const cx=Math.floor(tileX(map.site.lon,z)),cy=Math.floor(tileY(map.site.lat,z));
-    const level=[];
-    for(let x=cx-r;x<=cx+r;x++)for(let y=cy-r;y<=cy+r;y++)level.push({x,y,z,d:Math.hypot(x-cx,y-cy)});
-    level.sort((a,b)=>a.d-b.d);queue.push(...level);
+  function height(x,y,z){
+    const u=(x/2**(z-13)-7274)*256,v=(y/2**(z-13)-3225)*256;
+    if(!elevation||u<0||u>=768||v<0||v>=512)return 34;
+    const i=(Math.floor(v)*768+Math.floor(u))*4;let n=elevation[i]*65536+elevation[i+1]*256+elevation[i+2];
+    if(n===8388608)return 34;if(n>8388608)n-=16777216;return 38+n*.01;
   }
-  addJobs(12,mobile?1:2);addJobs(15,mobile?1:2);
-  async function terrainTile({x,y,z}){
-    const photo=await bitmap(GSI+'/seamlessphoto/'+z+'/'+x+'/'+y+'.jpg');
-    if(disposed){photo.close();return}
-    const dz=Math.min(z,13),factor=2**(z-dz),px=Math.floor(x/factor),py=Math.floor(y/factor),pixels=await dem(px,py,dz);
-    if(disposed){photo.close();return}
-    const segments=16,pos=[],uv=[],idx=[];
-    function elevation(u,v){
-      if(!pixels)return 38;
-      const i=(Math.min(255,Math.round(((y+v)/factor-py)*255))*256+Math.min(255,Math.round(((x+u)/factor-px)*255)))*4;
-      let n=pixels[i]*65536+pixels[i+1]*256+pixels[i+2];if(n===8388608)return 38;if(n>8388608)n-=16777216;return 38+n*.01;
-    }
-    for(let j=0;j<=segments;j++)for(let i=0;i<=segments;i++){
-      const u=i/segments,v=j/segments,p=ecef(tileLat(y+v,z),tileLon(x+u,z),elevation(u,v)+(z===15?-.6:-2.8)).applyMatrix4(matrix);
-      pos.push(p.x,p.y,p.z);uv.push(u,v);
-      if(i<segments&&j<segments){const k=j*(segments+1)+i;idx.push(k,k+segments+1,k+1,k+1,k+segments+1,k+segments+2)}
-    }
-    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
-    const tex=new THREE.Texture(photo);tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=quality.anisotropy;tex.needsUpdate=true;
-    const mat=aerialMaterial(tex);
-    const mesh=new THREE.Mesh(geo,mat);terrain.add(mesh);ground++;report();
+  async function mosaic(spec,far=false){
+    const {z,x,y,side}=spec;
+    try{
+      const day=await loader.loadAsync(far?'/assets/tokyo-aerial-12.webp':'/assets/tokyo-day-'+z+'.webp');
+      const night=far?null:await loader.loadAsync('/assets/tokyo-night-'+z+'.webp');
+      if(disposed){day.dispose();night?.dispose();return}
+      for(const t of [day,night])if(t){t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=quality.anisotropy}
+      const n=far?48:96,pos=[],uv=[],idx=[];
+      for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+        const u=i/n,v=j/n,tx=x+u*side,ty=y+v*side,p=ecef(tileLat(ty,z),tileLon(tx,z),height(tx,ty,z)-(far?4:z===14?2:.5)).applyMatrix4(matrix);
+        pos.push(p.x,p.y,p.z);uv.push(u,1-v);
+        if(i<n&&j<n){const k=j*(n+1)+i;idx.push(k,k+n+1,k+1,k+1,k+n+1,k+n+2)}
+      }
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);
+      const mat=new THREE.MeshBasicMaterial({map:day});
+      mat.onBeforeCompile=shader=>{
+        shader.uniforms.daylight=light.daylightUniform;
+        if(night)shader.uniforms.nightAtlas={value:night};
+        shader.fragmentShader='uniform float daylight;\n'+(night?'uniform sampler2D nightAtlas;\n':'')+shader.fragmentShader;
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',night?
+          'outgoingLight=mix(texture2D(nightAtlas,vMapUv).rgb,outgoingLight,daylight);\n#include <opaque_fragment>':
+          'outgoingLight=mix(outgoingLight*.08+vec3(.009,.011,.016),outgoingLight,daylight);\n#include <opaque_fragment>');
+      };
+      mat.customProgramCacheKey=()=>night?'tokyo-survey-atlas':'tokyo-survey-far';mat.userData.night=night;
+      const mesh=new THREE.Mesh(geo,mat);mesh.name='Tokyo aerial '+z;terrain.add(mesh);ground++;report();
+    }catch(e){if(!disposed){groundFailed++;console.warn('Tokyo atlas',e);report()}}
   }
-  async function work(){while(!disposed&&queue.length){try{await terrainTile(queue.shift())}catch{if(!disposed){groundFailed++;report()}}}}
-  for(let i=0;i<jobs;i++)void work();
+  void dem().then(()=>{if(!disposed){void mosaic({z:12,x:3636,y:1612,side:3},true);for(const spec of atlases)void mosaic(spec)}});
   let last=-Infinity;
   return {
     resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline.setResolutionFromRenderer(camera,renderer);last=-Infinity},
     setView(){},
-    update(){const now=performance.now();if(disposed||now-last<(mobile?120:65))return;last=now;for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update();skyline.update();const visibleDistricts=new Set(visible.values());for(const [id,m] of fallbacks)m.visible=!visibleDistricts.has(id)},
-    dispose(){disposed=true;queue.length=0;controller.abort();tiles.dispose();skyline.dispose();draco.dispose();terrain.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.map?.image?.close?.();o.material.map?.dispose();o.material.dispose()}});terrain.removeFromParent();tiles.group.removeFromParent();skyline.group.removeFromParent()},
+    update(){const now=performance.now();if(disposed||now-last<(mobile?120:65))return;last=now;for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update();skyline.update();const visibleDistricts=new Set(visible.values());for(const [id,m] of fallbacks)m.visible=!visibleDistricts.has(id)&&!localDistricts.has(id)},
+    dispose(){disposed=true;queue.length=0;controller.abort();tiles.dispose();skyline.dispose();draco.dispose();terrain.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.map?.image?.close?.();o.material.map?.dispose();o.material.userData.night?.dispose();o.material.dispose()}});terrain.removeFromParent();local.traverse(o=>{if(o.isMesh)o.geometry.dispose()});packedMaterial.dispose();local.removeFromParent();tiles.group.removeFromParent();skyline.group.removeFromParent()},
     get stats(){return {loaded:loaded+coarseLoaded,failed,ground,groundFailed}}
   };
 }

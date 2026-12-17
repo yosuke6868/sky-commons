@@ -72,3 +72,34 @@ test('bundled Tokyo fallback uses seven valid survey b3dm files and real aerial 
  const image=await readFile('assets/tokyo-aerial-12.webp');
  assert.equal(image.toString('ascii',0,4),'RIFF');assert.equal(image.toString('ascii',8,12),'WEBP');
 });
+test('near-city survey packs contain all 209 surveyed tiles, valid indices and local coordinate bounds',async()=>{
+ const {gunzipSync}=await import('node:zlib'),manifest=JSON.parse(await readFile('assets/tokyo-survey/manifest.json','utf8'));
+ let tiles=0,verts=0,triangles=0,overlap=false;
+ const quadrants=new Set();
+ for(const file of manifest.files){
+  const compressed=await readFile('assets/tokyo-survey/'+file.name);assert.equal(compressed.length,file.bytes);
+  const b=gunzipSync(compressed);let p=0,nTiles=0;
+  while(p<b.length){
+   const n=b.readUInt32LE(p),count=b.readUInt32LE(p+4),district=b.readUInt32LE(p+8),dist=b.readUInt32LE(p+12),base=[b.readInt32LE(p+16),b.readInt32LE(p+20),b.readInt32LE(p+24)];p+=28;
+   assert.ok(manifest.districts.includes(String(district)));assert.ok(n>0&&count%3===0);
+   const pos=p;p+=n*6;const ids=p;p+=n*2;
+   for(let i=0;i<n;i++){
+    const x=(base[0]+b.readInt16LE(pos+i*6))*.25,y=(base[1]+b.readInt16LE(pos+i*6+2))*.25,z=(base[2]+b.readInt16LE(pos+i*6+4))*.25;
+    assert.ok(Math.abs(x)<20000&&Math.abs(z)<20000&&y>-600&&y<800);
+    if(dist<2200)quadrants.add((x>0?'E':'W')+(z>0?'S':'N'));
+    if(b.readUInt16LE(ids+i*2)===460&&Math.abs(x+448)<100&&Math.abs(z+249)<100&&y>0)overlap=true;
+   }
+   for(let i=0;i<count;i++){const j=n>65535?b.readUInt32LE(p):b.readUInt16LE(p);assert.ok(j<n);p+=n>65535?4:2}
+   tiles++;nTiles++;verts+=n;triangles+=count/3;
+  }
+  assert.equal(p,b.length);assert.equal(nTiles,file.tiles);
+ }
+ assert.equal(tiles,209);assert.equal(verts,manifest.verts);assert.equal(triangles,manifest.triangles);assert.equal(quadrants.size,4);assert.ok(overlap);
+});
+test('local day, night and elevation atlases ship at each near zoom',async()=>{
+ const specs=JSON.parse(await readFile('assets/tokyo-night-atlas.json','utf8'));assert.deepEqual(specs.map(s=>s.z),[14,16]);
+ for(const s of specs)for(const mode of ['day','night']){
+  const b=await readFile('assets/tokyo-'+mode+'-'+s.z+'.webp');assert.equal(b.toString('ascii',8,12),'WEBP');assert.ok(b.length>200000);
+ }
+ const dem=await readFile('assets/tokyo-dem-13.png');assert.equal(dem.readUInt32BE(16),768);assert.equal(dem.readUInt32BE(20),512);
+});

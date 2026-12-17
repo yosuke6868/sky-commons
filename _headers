@@ -22,3 +22,8 @@
   Cache-Control: no-store
 /network.mjs
   Cache-Control: no-store
+
+/world.mjs
+  Cache-Control: no-store
+/peers.mjs
+  Cache-Control: no-store

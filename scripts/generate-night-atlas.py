@@ -9,7 +9,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
-LAT,LON=34.6462,135.5135
+CITY=os.getenv("SKY_ATLAS_CITY","osaka")
+LAT,LON=(35.6597,139.7431) if CITY=="tokyo" else (34.6462,135.5135)
 GSI='https://cyberjapandata.gsi.go.jp/xyz'
 ROOT=Path(__file__).resolve().parents[1]
 CACHE=Path(os.getenv('SKY_TILE_CACHE','/tmp/sky-night-tiles'))
@@ -50,6 +51,7 @@ def atlas(spec):
         for count,(layer,x,y,im) in enumerate(executor.map(fetch,jobs),1):
             (photo if layer=='seamlessphoto' else std).paste(im,((x-x0)*256,(y-y0)*256))
             if count%12==0:print(z,count,'/',len(jobs),flush=True)
+    if CITY=="tokyo":photo.save(ROOT/"assets"/f"tokyo-day-{z}.webp",quality=82,method=5)
     a=np.asarray(photo).astype(np.float32)/255
     m=np.asarray(std).astype(np.int16)
     r,g,b=np.moveaxis(m,-1,0)
@@ -90,11 +92,11 @@ def atlas(spec):
     base+=lamps[:,:,None]*np.array([.53,.35,.13])
     base=np.where(water[:,:,None],base*.20+np.array([.025,.035,.045]),base)
     out=Image.fromarray(np.uint8(np.clip(base,0,1)*255))
-    path=ROOT/'assets'/f'osaka-night-{z}.webp'
+    path=ROOT/'assets'/f'{CITY}-night-{z}.webp'
     out.save(path,quality=82,method=6)
     print(path,path.stat().st_size,flush=True)
     return spec
 if __name__=='__main__':
-    specs=[box(12,6),box(14,8),box(16,6)]
+    specs=[box(14,4),box(16,6)] if CITY=="tokyo" else [box(12,6),box(14,8),box(16,6)]
     for spec in specs:atlas(spec)
-    (ROOT/'assets'/'osaka-night-atlas.json').write_text(json.dumps(specs,indent=2)+'\n')
+    (ROOT/'assets'/f'{CITY}-night-atlas.json').write_text(json.dumps(specs,indent=2)+'\n')

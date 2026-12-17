@@ -25,12 +25,12 @@ function deckMap({id,name,site,entryFloor,decks}){
     spawnPose(floor=entryFloor){const d=deck(floor);return {x:d.spawn[0],z:d.spawn[1],y:d.y,yaw:d.yaw,floor:d.floor}}});
 }
 const tokyo=deckMap({id:'tokyo-tower',name:'東京タワー',site:TOKYO_SITE,entryFloor:150,decks:[
-  {floor:150,label:'メインデッキ 150m',y:0,width:24,depth:24,chamfer:2.4,spawn:[-9.4,-8.5],yaw:1.06,pitch:-.20},
-  {floor:250,label:'トップデッキ 250m',y:100,width:13,depth:13,chamfer:2.2,spawn:[-4.4,-3.9],yaw:1.06,pitch:-.28}
+  {floor:150,label:'メインデッキ 150m',y:0,width:24,depth:24,chamfer:2.4,spawn:[-7,-6.5],yaw:1.06,pitch:-.04},
+  {floor:250,label:'トップデッキ 250m',y:100,width:13,depth:13,chamfer:2.2,spawn:[-3.4,-3.1],yaw:1.06,pitch:-.04}
 ]});
 const azabudai=deckMap({id:'azabudai',name:'麻布台ヒルズ',site:AZABUDAI_SITE,entryFloor:33,decks:[
-  {floor:33,label:'33F',y:0,width:37,depth:26,chamfer:2,spawn:[15,9.5],yaw:-2.10,pitch:.03},
-  {floor:34,label:'34F',y:5,width:37,depth:26,chamfer:2,spawn:[15,9.5],yaw:-2.10,pitch:.03}
+  {floor:33,label:'33F',y:0,width:37,depth:26,chamfer:2,spawn:[10,6],yaw:-2.10,pitch:-.04},
+  {floor:34,label:'34F',y:5,width:37,depth:26,chamfer:2,spawn:[10,6],yaw:-2.10,pitch:-.04}
 ]});
 export const MAPS=Object.freeze([osaka,tokyo,azabudai]);
 export const DEFAULT_MAP=MAPS[0];
