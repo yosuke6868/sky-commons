@@ -10,7 +10,7 @@ test('room shares only player positions; the last departure empties the room',()
  assert.notEqual(a,b);assert.equal(room.pose(a,pose),true);
  assert.deepEqual(room.snapshot().players[0],{id:a,...pose});
  room.leave(a);assert.equal(room.snapshot().count,1);room.leave(b);
- assert.deepEqual(room.snapshot(),{players:[],items:{},count:0});
+ assert.deepEqual(room.snapshot(),{players:[],items:{},count:0,locationCells:[]});
 });
 test('room rejects invalid positions, ignores stale gameplay fields and isolates snapshots',()=>{
  const room=createRoom(),id=room.join();

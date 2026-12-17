@@ -25,6 +25,7 @@ export function createControls(canvas, stick, knob, {onAction,isActive,onLockCha
     if(document.pointerLockElement===canvas&&isActive())look(e.movementX,e.movementY);
   });
   addEventListener('keydown',e=>{
+    if(e.code==='Escape'&&document.pointerLockElement===canvas){unlock();reset();return}
     if(!isActive()||e.ctrlKey||e.metaKey||e.altKey||e.target?.isContentEditable||e.target?.matches?.('input,textarea,select'))return;
     if(e.code==='KeyE'&&!e.repeat){e.preventDefault();onAction();return}
     if(movementKeys.has(e.code)){e.preventDefault();keys.add(e.code)}

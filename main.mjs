@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {graphicsPolicy,osakaLight,configureRenderer,createPerson} from './graphics.mjs';
+import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer,createPerson} from './graphics.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
 import {createControls} from './controls.mjs';
@@ -7,6 +7,9 @@ import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createOsakaCity} from './city-runtime.mjs';
 import {animatePerson} from './motion.mjs';
+import {createAmbience} from './ambience.mjs';
+import {createBeacons} from './beacons.mjs';
+import {locationCell} from './presence.mjs';
 
 const $=id=>document.getElementById(id);
 const view=$('view'), lift=$('lift');
@@ -24,6 +27,7 @@ const world=createWorld(scene,{quality,light,onVisualChange(){visualRevision++;r
 const pipeline=createRenderPipeline(renderer,scene,camera,quality,light),probes=createReflectionProbes(renderer,scene,quality);
 const remoteGroup=new THREE.Group();scene.add(remoteGroup);
 const remotes=new Map(),tempPosition=new THREE.Vector3();
+const beacons=createBeacons(scene),ambience=createAmbience();
 function updatePeers(dt){
   const seen=new Set();
   for(const p of snapshot.players){
@@ -38,7 +42,7 @@ function updatePeers(dt){
   }
   for(const [id,g] of remotes)if(!seen.has(id)){remoteGroup.remove(g);remotes.delete(id)}
 }
-function applySnapshot(s){snapshot=s;$('connection').textContent=`● ${s.count}人`}
+function applySnapshot(s){snapshot=s;beacons.update(s.locationCells||[]);$('connection').textContent=`● ${s.count}人`}
 const active=()=>!lift.open;
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 const hint=$('control-hint');
@@ -75,6 +79,7 @@ addEventListener('resize',resize);resize();
 // Open the observation room as soon as the page is ready. Pointer lock is
 // acquired on the first canvas click (browser user-activation requirement).
 room=connectRoom({onSnapshot:applySnapshot,onStatus(status){
+  if(status!=='connected')beacons.update([]);
   if(status!=='connected')$('connection').textContent=({connecting:'接続中…',reconnecting:'再接続中…',error:'接続失敗・再読み込みしてください',closed:'オフライン'}[status]||status);
 }});
 $('action').addEventListener('click',interact);
@@ -85,10 +90,38 @@ lift.addEventListener('click',event=>{
   if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)resumeLook(lift);
 });
 for(const button of lift.querySelectorAll('[data-floor]'))button.addEventListener('click',()=>{setFloor(Number(button.dataset.floor));resumeLook(lift)});
-addEventListener('pagehide',()=>room?.close());
-let last=performance.now(),probeRevision=0;
+// Audio can only be unlocked after a real browser gesture.
+let muted=false;
+document.addEventListener('pointerdown',()=>ambience.start(),{once:true});
+addEventListener('keydown',()=>ambience.start(),{once:true});
+$('sound').addEventListener('click',()=>{muted=!muted;ambience.mute(muted);$('sound').textContent=muted?'音 OFF':'音 ON';$('sound').setAttribute('aria-pressed',String(muted));$('sound').setAttribute('aria-label',muted?'環境音を再生する':'環境音を消す')});
+const share=$('share-location');let sharing=false,watch=null,epoch=0;
+function stopSharing(label='現在地共有'){
+  sharing=false;epoch++;if(watch!==null)navigator.geolocation?.clearWatch(watch);watch=null;
+  room?.sendLocation(null);share.textContent=label;share.setAttribute('aria-pressed','false');
+}
+share.addEventListener('click',()=>{
+  if(sharing){stopSharing();return}
+  if(!navigator.geolocation){share.textContent='位置情報利用不可';return}
+  // Browser permission alone does not imply consent to public sharing.
+  if(!confirm('現在地を約2km単位の匿名の光の柱として、接続中の全利用者に公開します。正確なGPS座標は送信しません。退出・共有停止で消えます。共有しますか？'))return;
+  sharing=true;const generation=++epoch;share.textContent='位置取得中…';share.setAttribute('aria-pressed','true');
+  try{watch=navigator.geolocation.watchPosition(position=>{
+    if(!sharing||generation!==epoch)return;
+    const cell=locationCell(position.coords.latitude,position.coords.longitude);
+    if(cell){room?.sendLocation(cell);share.textContent='共有停止'}
+  },()=>{if(generation===epoch)stopSharing('位置取得失敗・再試行')},{enableHighAccuracy:false,maximumAge:60000,timeout:15000})}
+  catch{stopSharing('位置情報利用不可')}
+});
+addEventListener('pagehide',()=>{stopSharing();ambience.close();room?.close()});
+let last=performance.now(),probeRevision=0,lastLight=-Infinity,lastProbeLight=light.daylight,lastAudio=-Infinity;
 function frame(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
+  if(now-lastLight>5000){
+    lastLight=now;refreshOsakaLight(light,new Date(),params.get('light'));world.updateLight();scene.environmentIntensity=.42+.48*light.daylight;renderer.shadowMap.needsUpdate=true;
+    if(Math.abs(light.daylight-lastProbeLight)>.025){lastProbeLight=light.daylight;visualRevision++}
+  }
+  if(now-lastAudio>200){lastAudio=now;ambience.update(floor,light.daylight,now/1000)}
   move(dt);player.y=world.floorHeight(floor);
   camera.position.set(player.x,player.y+1.64,player.z);
   camera.rotation.order='YXZ';camera.rotation.set(control.pitch,control.yaw,0);

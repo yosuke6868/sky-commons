@@ -48,9 +48,9 @@ export function createRenderPipeline(renderer,scene,camera,quality,light){
   const composer=new EffectComposer(renderer,target);
   composer.addPass(new RenderPass(scene,camera));
   composer.addPass(new InteriorOcclusion(camera,quality));
-  if(quality.name==='high')composer.addPass(new UnrealBloomPass(new THREE.Vector2(1,1),.18+.18*light.night,.35,1.30));
+  const bloom=quality.name==='high'?new UnrealBloomPass(new THREE.Vector2(1,1),.18+.18*light.night,.35,1.30):null;if(bloom)composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  return {resize(w,h){renderer.setSize(w,h,false);composer.setSize(w,h)},render(dt){composer.render(dt)}};
+  return {resize(w,h){renderer.setSize(w,h,false);composer.setSize(w,h)},render(dt){if(bloom)bloom.strength=.18+.18*light.night;composer.render(dt)}};
 }
 
 // One cached local reflection probe per occupied floor, only on the high tier.

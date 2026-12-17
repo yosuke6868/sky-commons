@@ -1,6 +1,6 @@
 export function connectRoom({ onSnapshot = () => {}, onStatus = () => {} } = {}) {
   let id = null, token = null, isClosed = false, pendingPose = null, poseBusy = false;
-  let lastPoseSent = 0;
+  let lastPoseSent = 0, locationCell=null;
   const source = new EventSource('/api/events');
   onStatus('connecting');
   source.addEventListener('welcome', e => {
@@ -9,6 +9,7 @@ export function connectRoom({ onSnapshot = () => {}, onStatus = () => {} } = {})
       id = welcome.id;
       token = welcome.token;
       onStatus('connected');
+      void send('location',locationCell);
     } catch { onStatus('error'); }
   });
   source.addEventListener('snapshot', e => {
@@ -65,6 +66,7 @@ export function connectRoom({ onSnapshot = () => {}, onStatus = () => {} } = {})
   return {
     get id() { return id; },
     sendPose(value) { pendingPose = { ...value }; },
+    sendLocation(value){locationCell=value;void send('location',value)},
     close,
   };
 }

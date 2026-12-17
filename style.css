@@ -13,3 +13,5 @@
 @media(pointer:coarse),(hover:none){#control-hint{display:none}}
 
 
+
+.status button{font:inherit;color:inherit;background:#162536b5;border:1px solid #ffffff42;border-radius:7px;padding:5px 8px;cursor:pointer;pointer-events:auto}.status button[aria-pressed="true"]{border-color:#8bdef4}.status{flex-wrap:wrap}

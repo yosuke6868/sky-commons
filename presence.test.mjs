@@ -1,0 +1,38 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {locationCell,cellCenter,validCell} from './presence.mjs';
+import {createRoom} from './room.mjs';
+import {beaconPosition,createBeacons} from './beacons.mjs';
+import {osakaLight,refreshOsakaLight} from './graphics.mjs';
+import {createWorld} from './world.mjs';
+test('only coarse grid cells are transmitted, validated and geographically positioned',()=>{
+ const cell=locationCell(34.6462,135.5135);
+ assert.ok(validCell(cell));assert.deepEqual(Object.keys(cell),['latCell','lonCell']);
+ const c=cellCenter(cell);assert.ok(Math.abs(c.lat-34.6462)<.01);assert.ok(Math.abs(c.lon-135.5135)<.01);
+ assert.ok(beaconPosition(cell).length()<2000);assert.equal(beaconPosition(locationCell(35.7,139.7)),null);
+ assert.equal(locationCell(NaN,135),null);assert.equal(validCell({latCell:1.5,lonCell:2}),false);
+});
+test('public cells are deduplicated, detached from player identities, revoked and expired',()=>{
+ let t=0,n=0;const room=createRoom({now:()=>t,makeId:()=>String(++n),ttlMs:100}),a=room.join(),b=room.join();
+ const cell=locationCell(34.65,135.51);
+ assert.deepEqual(room.snapshot().locationCells,[]);
+ assert.ok(room.location(a,{...cell,lat:34.65,lon:135.51}));assert.ok(room.location(b,cell));
+ const snap=room.snapshot();assert.deepEqual(snap.locationCells,[cell]);assert.ok(snap.players.every(p=>!('cell' in p)&&!('latCell' in p)));
+ snap.locationCells[0].latCell=0;assert.deepEqual(room.snapshot().locationCells,[cell]);
+ assert.equal(room.location(a,{latCell:9000,lonCell:1}),false);assert.equal(room.location('foreign',cell),false);
+ room.location(a,null);assert.deepEqual(room.snapshot().locationCells,[cell]);t=101;room.sweep();assert.deepEqual(room.snapshot().locationCells,[]);
+});
+test('beacons sync and disappear without replacing scene or geometry',()=>{
+ const scene=new THREE.Scene(),beacons=createBeacons(scene),cell=locationCell(34.65,135.51);
+ beacons.update([cell]);assert.equal(scene.children[0].children.length,1);const original=scene.children[0].children[0];
+ beacons.update([cell]);assert.equal(scene.children[0].children[0],original);
+ beacons.update([]);assert.equal(scene.children[0].children.length,0);
+});
+test('live solar lighting keeps uniforms stable while switching sky and floor illumination',()=>{
+ const light=osakaLight(new Date('2026-12-17T03:00:00Z')),uniform=light.daylightUniform,scene=new THREE.Scene(),world=createWorld(scene,{light});
+ assert.equal(light.daylight,1);world.lightFloor(61);
+ refreshOsakaLight(light,new Date('2026-12-17T13:00:00Z'));world.updateLight();
+ assert.equal(light.daylightUniform,uniform);assert.equal(uniform.value,0);assert.equal(scene.children.find(x=>x.isHemisphereLight).intensity,.14);
+ const dawn=osakaLight(new Date('2026-12-16T21:55:00Z'));assert.ok(dawn.daylight>0&&dawn.daylight<1);
+});

@@ -11,9 +11,25 @@ export function graphicsPolicy({mobile=false,memory=8,cores=8,requested=''}={}) 
   return {name,...QUALITY[name]};
 }
 export function osakaLight(date=new Date(),override='') {
-  const h=(date.getUTCHours()+9+date.getUTCMinutes()/60)%24;
-  const daylight=override==='day'?1:override==='night'?0:THREE.MathUtils.smoothstep(h,6,8)*(1-THREE.MathUtils.smoothstep(h,16.5,18.5));
-  return {daylight,night:1-daylight,sunDirection:new THREE.Vector3(-.72,.48,.50).normalize()};
+  // Approximate solar coordinates for Osaka, including seasonal changes.
+  const rad=Math.PI/180,d=(date-Date.UTC(2000,0,1,12))/86400000;
+  const g=(357.529+.98560028*d)*rad,q=(280.459+.98564736*d)*rad;
+  const l=q+(1.915*Math.sin(g)+.020*Math.sin(2*g))*rad,e=23.439*rad;
+  const ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),dec=Math.asin(Math.sin(e)*Math.sin(l));
+  const H=(280.46061837+360.98564736629*d+135.5135)*rad-ra,lat=34.6462*rad;
+  const up=Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(H);
+  const east=-Math.cos(dec)*Math.sin(H),north=Math.cos(lat)*Math.sin(dec)-Math.sin(lat)*Math.cos(dec)*Math.cos(H);
+  const altitude=Math.asin(THREE.MathUtils.clamp(up,-1,1))/rad;
+  const daylight=override==='day'?1:override==='night'?0:THREE.MathUtils.smoothstep(altitude,-8,7);
+  const twilight=override==='day'||override==='night'?0:Math.max(0,1-Math.abs(altitude-1)/10);
+  const sunDirection=override==='day'||override==='night'?new THREE.Vector3(-.72,.48,.50).normalize():new THREE.Vector3(east,up,-north).normalize();
+  return {daylight,night:1-daylight,twilight,sunDirection,daylightUniform:{value:daylight},sunUniform:{value:sunDirection}};
+}
+export function refreshOsakaLight(light,date,override){
+  const next=osakaLight(date,override);
+  light.daylight=next.daylight;light.night=next.night;light.twilight=next.twilight;light.sunDirection.copy(next.sunDirection);
+  light.daylightUniform.value=next.daylight;
+  return light;
 }
 export function configureRenderer(renderer,quality) {
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio||1,quality.pixelRatio));
