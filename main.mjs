@@ -6,7 +6,7 @@ import {createTokyoWorld} from './tokyo-world.mjs';
 import {createControls} from './controls.mjs?v=20';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {createOsakaCity,createTokyoCity} from './city-runtime.mjs';
+import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs';
 import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
@@ -28,8 +28,8 @@ const pmrem=new THREE.PMREMGenerator(renderer),environment=new RoomEnvironment()
 environment.dispose();pmrem.dispose();
 
 function creditsFor(target,s={loaded:0,ground:0,failed:0}){
-  const credits=document.querySelector('.credits'),isOsaka=target.id==='osaka';
-  if(credits)credits.firstChild.textContent=(s.failed&&!s.loaded?'3D景観の取得に失敗 · ':!s.loaded?'3D景観を読み込み中 · ':'')+'3D都市モデル：国土交通省 PLATEAU（'+(isOsaka?'2024':'2025')+'年度）・';
+  const credits=document.querySelector('.credits'),isOsaka=target.id==='osaka',yokohama=['yokohama','shinyokohama'].includes(target.region);
+  if(credits)credits.firstChild.textContent=(s.failed&&!s.loaded?'3D景観の取得に失敗 · ':!s.loaded?'3D景観を読み込み中 · ':'')+'3D都市モデル：国土交通省 PLATEAU（'+(isOsaka||yokohama?'2024':'2025')+'年度）・';
   if(credits)credits.lastChild.textContent=isOsaka?'を加工（SKY COMMONS・推定夜景）':'を加工（展望空間・タワー外観は創作、夜景は推定）';
   document.documentElement.dataset.cityTiles=String(s.loaded||0);document.documentElement.dataset.terrainTiles=String(s.ground||0);
 }
@@ -52,7 +52,7 @@ function createContext(target){
   const onVisualChange=()=>{if(!ctx.disposed&&context===ctx){visualRevision++;renderer.shadowMap.needsUpdate=true}};
   const world=target.id==='osaka'?createWorld(scene,{quality,light,onVisualChange}):createTokyoWorld(scene,{map:target,quality,light,onVisualChange});
   ctx.world=world;ctx.player=world.spawn(target.entryFloor).clone();
-  const cityFactory=target.id==='osaka'?createOsakaCity:createTokyoCity;
+  const cityFactory=target.id==='osaka'?createOsakaCity:target.region?createRegionalCity:createTokyoCity;
   ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
   ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
   ctx.probes=createReflectionProbes(renderer,scene,quality,target);ctx.probes.select(target.entryFloor);
@@ -82,7 +82,7 @@ function renderMapUI(){
   rememberMap(map.id,storage);const url=new URL(location.href);if(map.id==='osaka')url.searchParams.delete('map');else url.searchParams.set('map',map.id);history.replaceState(null,'',url);
   creditsFor(map,context.city.stats);control.setView(context.world.spawnYaw,context.world.spawnPitch);
   // Warm the next Tokyo manifest, without constructing an inactive world.
-  if(nextMap(map.id).id!=='osaka')setTimeout(()=>{if(!document.hidden)fetch('/assets/tokyo-tiles.json',{cache:'force-cache'}).catch(()=>{})},1000);
+  const next=nextMap(map.id);if(next.id!=='osaka')setTimeout(()=>{if(!document.hidden)fetch('/assets/'+(next.region?next.region+'-survey/manifest.json':'tokyo-tiles.json'),{cache:'force-cache'}).catch(()=>{})},1000);
 }
 function findLift(){
   if(!active())return null;

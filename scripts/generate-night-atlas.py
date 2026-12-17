@@ -10,7 +10,8 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 CITY=os.getenv("SKY_ATLAS_CITY","osaka")
-LAT,LON=(35.6597,139.7431) if CITY=="tokyo" else (34.6462,135.5135)
+SITES={"tokyo":(35.6597,139.7431),"osaka":(34.6462,135.5135),"yokohama":(35.45495,139.63139),"shinyokohama":(35.5099852,139.6195259),"ikebukuro":(35.729383,139.718153)}
+LAT,LON=SITES[CITY]
 GSI='https://cyberjapandata.gsi.go.jp/xyz'
 ROOT=Path(__file__).resolve().parents[1]
 CACHE=Path(os.getenv('SKY_TILE_CACHE','/tmp/sky-night-tiles'))
@@ -22,6 +23,10 @@ if os.getenv('SSL_CERT_FILE'):
 def tile(layer,z,x,y):
     ext='jpg' if layer=='seamlessphoto' else 'png'
     path=CACHE/f'{layer}-{z}-{x}-{y}.{ext}'
+    if path.exists():
+        try:
+            with Image.open(path) as im:im.verify()
+        except Exception:path.unlink(missing_ok=True)
     if not path.exists():
         url=f'{GSI}/{layer}/{z}/{x}/{y}.{ext}'
         for retry in range(3):
@@ -29,7 +34,7 @@ def tile(layer,z,x,y):
                 with urllib.request.urlopen(url,context=context,timeout=18) as r:
                     data=r.read()
                 im=Image.open(io.BytesIO(data)); im.verify()
-                path.write_bytes(data);break
+                tmp=path.with_name(path.name+"."+str(os.getpid())+".tmp");tmp.write_bytes(data);tmp.replace(path);break
             except Exception:
                 if retry==2:raise
     return Image.open(path).convert('RGB')
@@ -51,7 +56,7 @@ def atlas(spec):
         for count,(layer,x,y,im) in enumerate(executor.map(fetch,jobs),1):
             (photo if layer=='seamlessphoto' else std).paste(im,((x-x0)*256,(y-y0)*256))
             if count%12==0:print(z,count,'/',len(jobs),flush=True)
-    if CITY=="tokyo":photo.save(ROOT/"assets"/f"tokyo-day-{z}.webp",quality=82,method=5)
+    if CITY!="osaka":photo.save(ROOT/"assets"/f"{CITY}-day-{z}.webp",quality=82,method=5)
     a=np.asarray(photo).astype(np.float32)/255
     m=np.asarray(std).astype(np.int16)
     r,g,b=np.moveaxis(m,-1,0)
@@ -97,6 +102,6 @@ def atlas(spec):
     print(path,path.stat().st_size,flush=True)
     return spec
 if __name__=='__main__':
-    specs=[box(14,4),box(16,6)] if CITY=="tokyo" else [box(12,6),box(14,8),box(16,6)]
+    specs=[box(14,4),box(16,6)] if CITY=="tokyo" else [box(12,3),box(14,4),box(16,5)] if CITY!="osaka" else [box(12,6),box(14,8),box(16,6)]
     for spec in specs:atlas(spec)
     (ROOT/'assets'/f'{CITY}-night-atlas.json').write_text(json.dumps(specs,indent=2)+'\n')

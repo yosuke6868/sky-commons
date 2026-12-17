@@ -166,7 +166,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
     resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline.setResolutionFromRenderer(camera,renderer);last=-Infinity},
     setView(){},
     update(){const now=performance.now();if(disposed||now-last<(mobile?120:65))return;last=now;for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update();skyline.update();const visibleDistricts=new Set(visible.values());for(const [id,m] of fallbacks)m.visible=!visibleDistricts.has(id)&&!localDistricts.has(id)},
-    dispose(){disposed=true;queue.length=0;controller.abort();tiles.dispose();skyline.dispose();draco.dispose();terrain.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.map?.image?.close?.();o.material.map?.dispose();o.material.userData.night?.dispose();o.material.dispose()}});terrain.removeFromParent();local.traverse(o=>{if(o.isMesh)o.geometry.dispose()});packedMaterial.dispose();local.removeFromParent();tiles.group.removeFromParent();skyline.group.removeFromParent()},
+    dispose(){disposed=true;controller.abort();tiles.dispose();skyline.dispose();draco.dispose();terrain.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.map?.image?.close?.();o.material.map?.dispose();o.material.userData.night?.dispose();o.material.dispose()}});terrain.removeFromParent();local.traverse(o=>{if(o.isMesh)o.geometry.dispose()});packedMaterial.dispose();local.removeFromParent();tiles.group.removeFromParent();skyline.group.removeFromParent()},
     get stats(){return {loaded:loaded+coarseLoaded,failed,ground,groundFailed}}
   };
 }

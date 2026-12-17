@@ -9,9 +9,9 @@ import {createRoom,validPose} from './room.mjs';
 import {createSocketRoom} from './worker.mjs';
 import {locationCell} from './presence.mjs';
 import {readFile} from 'node:fs/promises';
-test('three released towers cycle, with direct next-only control and no new selection screen',async()=>{
- assert.deepEqual(MAPS.map(m=>m.id),['osaka','tokyo-tower','azabudai']);
- assert.equal(nextMap('azabudai').id,'osaka');
+test('released towers cycle, with direct next-only control and no new selection screen',async()=>{
+ assert.ok(MAPS.some(m=>m.id==='tokyo-tower'));assert.ok(MAPS.some(m=>m.id==='azabudai'));
+ for(let i=0;i<MAPS.length;i++)assert.equal(nextMap(MAPS[i].id).id,MAPS[(i+1)%MAPS.length].id);
  assert.equal(initialMap(new URLSearchParams('map=azabudai')).id,'azabudai');
  const html=await readFile('index.html','utf8'),main=await readFile('main.mjs','utf8');
  assert.equal([...html.matchAll(/<dialog\b/g)].length,2);
