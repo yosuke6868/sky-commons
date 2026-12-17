@@ -1,15 +1,38 @@
 export function createControls(canvas, stick, knob, {onAction,isActive}) {
-  const keys=new Set(); let yaw=0,pitch=0,axisX=0,axisY=0,lookId=null,stickId=null,lastX=0,lastY=0;
+  const keys=new Set();
+  const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
+  let yaw=0,pitch=0,axisX=0,axisY=0,lookId=null,stickId=null,lastX=0,lastY=0;
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const capture=(element,id)=>{try{element.setPointerCapture?.(id)}catch{}};
+  const release=(element,id)=>{try{if(id!==null&&element.hasPointerCapture?.(id))element.releasePointerCapture(id)}catch{}};
   function look(dx,dy){yaw-=dx*.003;pitch=clamp(pitch-dy*.003,-Math.PI/2+.04,Math.PI/2-.04)}
-  const reset=()=>{keys.clear();axisX=axisY=0;knob.style.transform='';stickId=lookId=null};
-  addEventListener('keydown',e=>{if(!isActive()||e.target?.matches?.('button,input,textarea'))return;if(e.code==='KeyE'&&!e.repeat){e.preventDefault();onAction();return}if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();keys.add(e.code)}});
-  addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
-  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&isActive())look(e.movementX,e.movementY)});
-  canvas.addEventListener('pointerdown',e=>{if(!isActive()||e.button!==0)return;if(e.pointerType==='mouse'&&canvas.requestPointerLock){try{const p=canvas.requestPointerLock();p?.catch?.(()=>{})}catch{} }lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;try{canvas.setPointerCapture?.(e.pointerId)}catch{}});
-  canvas.addEventListener('pointermove',e=>{if(lookId!==e.pointerId||document.pointerLockElement===canvas||!isActive())return;look(e.clientX-lastX,e.clientY-lastY);lastX=e.clientX;lastY=e.clientY});
-  for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(evt,e=>{if(lookId===e.pointerId)lookId=null});
+  function endLook(){const id=lookId;lookId=null;canvas.classList.remove('dragging');release(canvas,id)}
+  function endStick(){const id=stickId;stickId=null;axisX=axisY=0;knob.style.transform='';release(stick,id)}
+  function reset(){keys.clear();endLook();endStick()}
+  addEventListener('keydown',e=>{
+    if(!isActive()||e.ctrlKey||e.metaKey||e.altKey||e.target?.isContentEditable||e.target?.matches?.('input,textarea,select'))return;
+    if(e.code==='KeyE'&&!e.repeat){e.preventDefault();onAction();return}
+    if(movementKeys.has(e.code)){e.preventDefault();keys.add(e.code)}
+  });
+  addEventListener('keyup',e=>keys.delete(e.code));
+  addEventListener('blur',reset);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
+  // Never lock or hide the mouse: a drag changes the view, and releasing
+  // immediately restores normal pointer access to every HUD button.
+  canvas.addEventListener('pointerdown',e=>{
+    if(!isActive()||e.button!==0||lookId!==null)return;
+    lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;
+    canvas.classList.add('dragging');capture(canvas,e.pointerId);
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(lookId!==e.pointerId||!isActive())return;
+    if(e.pointerType==='mouse'&&!(e.buttons&1)){endLook();return}
+    look(e.clientX-lastX,e.clientY-lastY);lastX=e.clientX;lastY=e.clientY;
+  });
+  for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(evt,e=>{if(lookId===e.pointerId)endLook()});
   function moveStick(e){const b=stick.getBoundingClientRect(),max=b.width*.34;const dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2,d=Math.max(max,Math.hypot(dx,dy));axisX=dx/d;axisY=-dy/d;knob.style.transform=`translate(${axisX*max}px,${-axisY*max}px)`}
-  stick.addEventListener('pointerdown',e=>{if(!isActive())return;stickId=e.pointerId;try{stick.setPointerCapture(e.pointerId)}catch{};moveStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)moveStick(e)});for(const evt of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(evt,e=>{if(stickId!==e.pointerId)return;stickId=null;axisX=axisY=0;knob.style.transform='' });
-  return {get yaw(){return yaw},get pitch(){return pitch},get move(){return {x:clamp(axisX+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),-1,1),z:clamp(axisY+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),-1,1)}},reset, setView(y,p=0){yaw=y;pitch=p}};
+  stick.addEventListener('pointerdown',e=>{if(!isActive()||e.button!==0||stickId!==null)return;stickId=e.pointerId;capture(stick,e.pointerId);moveStick(e)});
+  stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId&&isActive())moveStick(e)});
+  for(const evt of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(evt,e=>{if(stickId===e.pointerId)endStick()});
+  return {get yaw(){return yaw},get pitch(){return pitch},get move(){return {x:clamp(axisX+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),-1,1),z:clamp(axisY+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),-1,1)}},reset,setView(y,p=0){yaw=y;pitch=p}};
 }
