@@ -1,10 +1,16 @@
 // Procedural stereo ambience: no remote assets or microphone access.
 // Each filter uses a long crossfaded noise bed, without hard loop joins.
+export function configurePlayback(navigator=globalThis.navigator){
+  // On supporting platforms (including newer Safari), choose media playback
+  // instead of the silent-switch-sensitive ambient category.
+  try{if(navigator?.audioSession)navigator.audioSession.type='playback'}catch{}
+}
 export function createAmbience(){
-  let ctx,master,windGain,cityGain,roomGain,trainGain,muted=false;
+  let ctx,master,windGain,cityGain,roomGain,trainGain;
   const audioClass=globalThis.AudioContext||globalThis.webkitAudioContext;
   function start(){
-    if(!audioClass||muted)return;
+    if(!audioClass)return;
+    configurePlayback();
     try{
       if(!ctx){
         ctx=new audioClass();master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
@@ -17,7 +23,7 @@ export function createAmbience(){
         }
         windGain=layer(620,.45);cityGain=layer(180,.6);roomGain=layer(850,.35);trainGain=layer(340,.7);
       }
-      void ctx.resume().catch(()=>{});master.gain.setTargetAtTime(.35,ctx.currentTime,.3);
+      if(ctx.state!=='running')void ctx.resume().catch(()=>{});master.gain.setTargetAtTime(.35,ctx.currentTime,.3);
     }catch{}
   }
   function update(floor,daylight,seconds){
@@ -30,7 +36,6 @@ export function createAmbience(){
     trainGain.gain.setTargetAtTime((roof?.12:.016)*pass*rhythm,t,.35);
     roomGain.gain.setTargetAtTime(roof?0:.055,t,.5);
   }
-  function mute(value){muted=value;if(ctx)master.gain.setTargetAtTime(value?0:.35,ctx.currentTime,.25);if(!value)start()}
   function close(){if(ctx)void ctx.close().catch(()=>{})}
-  return {start,update,mute,close};
+  return {start,update,close,get running(){return ctx?.state==='running'}};
 }
