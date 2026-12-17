@@ -17,10 +17,13 @@ test('always-on ambience has no sound toggle',async()=>{
 test('location consent is prompted on entry, with an explicit opt-out and no initial share button; control hint omits elevator',async()=>{
  const html=await readFile(new URL('./index.html',import.meta.url),'utf8');
  const main=await readFile(new URL('./main.mjs',import.meta.url),'utf8');
- assert.match(html,/<dialog id="location-consent"/);assert.match(html,/<button id="location-decline" autofocus>共有しない/);
+ assert.match(html,/<dialog open id="location-consent"/);assert.match(html,/<button id="location-decline" autofocus>共有しない/);
  assert.match(html,/<button id="share-location" hidden>共有停止/);
- assert.match(main,/if\(navigator\.geolocation\)openDialog\(consent\)/);
- assert.match(main,/decide\(true\)/);assert.match(main,/decide\(false\)/);
+ const entry=await readFile(new URL('./location-entry.mjs',import.meta.url),'utf8');
+ assert.ok(html.indexOf('src="location-entry.mjs?v=16"')<html.indexOf('src="main.mjs?v=16"'));
+ assert.match(entry,/decide\(true\)/);assert.match(entry,/decide\(false\)/);
+ assert.match(entry,/consent.showModal\(\)/);
+ assert.ok(!main.includes('watchPosition'));assert.ok(main.includes('attachLocationSender'));
  assert.ok(!html.includes('E：エレベーター'));assert.ok(!main.includes('E：エレベーター'));
  assert.ok(main.includes("'エレベーター'+(desktop.matches?' [E]':''"));
 });

@@ -9,7 +9,7 @@ import {createOsakaCity} from './city-runtime.mjs';
 import {animatePerson} from './motion.mjs';
 import {createAmbience} from './ambience.mjs';
 import {createBeacons} from './beacons.mjs';
-import {locationCell} from './presence.mjs';
+import {attachLocationSender} from './location-entry.mjs?v=16';
 
 const $=id=>document.getElementById(id);
 const view=$('view'), lift=$('lift'), consent=$('location-consent');
@@ -96,36 +96,8 @@ function ensureAmbience(){if(!ambience.running)ambience.start()}
 ensureAmbience();
 for(const event of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(event,ensureAmbience,{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)ensureAmbience()});
-const share=$('share-location'),locationStatus=$('location-status');
-let sharing=false,watch=null,epoch=0,decided=false;
-function status(message=''){
-  locationStatus.textContent=message;locationStatus.hidden=!message;
-}
-function stopSharing(message=''){
-  sharing=false;epoch++;if(watch!==null)navigator.geolocation?.clearWatch(watch);watch=null;
-  room?.sendLocation(null);share.hidden=true;status(message);
-}
-function decide(allow){
-  if(decided)return;decided=true;
-  if(consent.open)consent.close();control.reset();
-  if(!allow)return;
-  // Only explicit consent to public sharing permits the permission request.
-  if(!navigator.geolocation){status('位置情報利用不可');return}
-  sharing=true;const generation=++epoch;share.hidden=false;status('位置取得中…');
-  try{watch=navigator.geolocation.watchPosition(position=>{
-    if(!sharing||generation!==epoch)return;
-    const cell=locationCell(position.coords.latitude,position.coords.longitude);
-    if(cell){room?.sendLocation(cell);status()}
-  },()=>{if(generation===epoch)stopSharing('位置情報は未共有')},{enableHighAccuracy:false,maximumAge:60000,timeout:15000})}
-  catch{stopSharing('位置情報利用不可')}
-}
-$('location-accept').addEventListener('click',()=>decide(true));
-$('location-decline').addEventListener('click',()=>decide(false));
-consent.addEventListener('cancel',event=>{event.preventDefault();decide(false)});
-share.addEventListener('click',()=>stopSharing());
-if(navigator.geolocation)openDialog(consent);
-else {decided=true;status('位置情報利用不可')}
-addEventListener('pagehide',()=>{stopSharing();ambience.close();room?.close()});
+attachLocationSender(cell=>room?.sendLocation(cell));
+addEventListener('pagehide',()=>{ambience.close();room?.close()});
 let last=performance.now(),probeRevision=0,lastLight=-Infinity,lastProbeLight=light.daylight,lastAudio=-Infinity;
 function frame(now){
   const dt=Math.min((now-last)/1000,.05);last=now;

@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>COMMONS — Osaka</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=16">
 <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/":"/vendor/three/","three/addons/":"/vendor/three/examples/jsm/"}}</script>
-<script type="module" src="main.mjs"></script>
+<script type="module" src="location-entry.mjs?v=16"></script>
+<script type="module" src="main.mjs?v=16"></script>
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>
@@ -16,6 +17,6 @@
 <div id="control-hint">WASD：移動　画面クリック：視点操作</div>
 <button id="action" hidden></button>
 <div class="touch-controls" aria-label="移動操作"><div id="stick" role="group" aria-label="移動スティック"><div id="knob"></div></div></div>
-<dialog id="location-consent" aria-labelledby="location-title" aria-describedby="location-description"><h2 id="location-title">現在地を共有しますか？</h2><p id="location-description">約2km単位に丸めた現在地を、接続中の全利用者に匿名の光の柱として表示します。正確なGPS座標は送信しません。共有しなくても入場できます。</p><div class="consent-actions"><button id="location-decline" autofocus>共有しない</button><button id="location-accept">共有する</button></div></dialog>
+<dialog open id="location-consent" aria-labelledby="location-title" aria-describedby="location-description"><h2 id="location-title">現在地を共有しますか？</h2><p id="location-description">約2km単位に丸めた現在地を、接続中の全利用者に匿名の光の柱として表示します。正確なGPS座標は送信しません。共有しなくても入場できます。</p><div class="consent-actions"><button id="location-decline" autofocus>共有しない</button><button id="location-accept">OK</button></div></dialog>
 <dialog id="lift"><h2>エレベーター</h2><div class="floors"><button data-floor="61">屋上</button><button data-floor="60">60F</button><button data-floor="59">59F</button><button data-floor="58">58F</button></div></dialog>
 </body></html>

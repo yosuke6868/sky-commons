@@ -17,3 +17,6 @@
 .status button{font:inherit;color:inherit;background:#162536b5;border:1px solid #ffffff42;border-radius:7px;padding:5px 8px;cursor:pointer;pointer-events:auto}.status button[aria-pressed="true"]{border-color:#8bdef4}.status{flex-wrap:wrap}
 
 .consent-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}.consent-actions #location-accept{background:#17607b;border-color:#81bdd2}#location-status{font-size:12px;color:#c0d0db}
+
+/* Show the consent UI from the first HTML paint, before scripts or WebGL. */
+#location-consent[open]{position:fixed;inset:0;margin:auto;height:max-content;max-height:calc(100% - 32px);overflow:auto;z-index:20}
