@@ -59,12 +59,17 @@ export function createPerson({staff=false}={}) {
   mesh(g,sphere,m.pants,0,.85,0,.18,.17,.12);
   if(staff)mesh(g,sphere,m.apron,0,1.10,-.095,.185,.32,.060);
   for(const sign of [-1,1]){
-    limb(g,[sign*.17,1.35,0],[sign*.25,1.08,0],.073,.056,body);
-    limb(g,[sign*.25,1.08,0],[sign*.24,.86,-.05],.056,.044,body);
-    mesh(g,sphere,m.skin,sign*.24,.82,-.05,.047,.074,.037);
-    limb(g,[sign*.085,.85,0],[sign*.09,.46,.012],.094,.067,m.pants);
-    limb(g,[sign*.09,.46,.012],[sign*.10,.10,0],.067,.049,m.pants);
-    mesh(g,sphere,m.shoe,sign*.10,.07,-.065,.075,.057,.145);
+    const side=sign<0?'L':'R';
+    const shoulder=new THREE.Group();shoulder.name='arm'+side;shoulder.position.set(sign*.17,1.35,0);g.add(shoulder);
+    limb(shoulder,[0,0,0],[sign*.08,-.27,0],.073,.056,body);
+    const elbow=new THREE.Group();elbow.name='elbow'+side;elbow.position.set(sign*.08,-.27,0);shoulder.add(elbow);
+    limb(elbow,[0,0,0],[-sign*.01,-.22,-.05],.056,.044,body);
+    mesh(elbow,sphere,m.skin,-sign*.01,-.26,-.05,.047,.074,.037);
+    const hip=new THREE.Group();hip.name='leg'+side;hip.position.set(sign*.085,.85,0);g.add(hip);
+    limb(hip,[0,0,0],[sign*.005,-.39,.012],.094,.067,m.pants);
+    const knee=new THREE.Group();knee.name='knee'+side;knee.position.set(sign*.005,-.39,.012);hip.add(knee);
+    limb(knee,[0,0,0],[sign*.01,-.36,-.012],.067,.049,m.pants);
+    mesh(knee,sphere,m.shoe,sign*.01,-.39,-.077,.075,.057,.145);
     mesh(g,sphere,m.skin,sign*.12,1.56,0,.029,.052,.028);
     mesh(g,sphere,m.eye,sign*.049,1.586,-.111,.018,.008,.008);
   }

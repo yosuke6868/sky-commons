@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {QUALITY,osakaLight,leafGeometry,createPerson} from './graphics.mjs';
+import {PROPS,PROP_BY_ID} from './sandbox.mjs';
+import {animatePerson} from './motion.mjs';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -518,7 +520,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     cylinder(mug, mat.coffee, 0, .13, 0, .082, .01);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(.051, .014, 8, 16), mat.ceramic);
     handle.position.set(.12, .08, 0); mug.add(handle);
-    interactive(mug, { id: `cup-${id}`, kind: 'item', label: 'コーヒーカップ', floor, x: x + .18, z: z + .08, y: floorHeight(floor) + .80 });
+    const spec=PROP_BY_ID.get(`cup-${id}`);interactive(mug, {id:spec.id,kind:'item',label:'コーヒーカップ',floor:spec.floor,x:spec.x,z:spec.z,y:spec.y});
   }
   function plant(floor, x, z, inset=false) {
     const g = new THREE.Group(), rnd = seededRandom(Math.round((x + 30) * 120 + z * 23 + floor));
@@ -546,6 +548,25 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     leaves.computeBoundingSphere();g.add(leaves);
     g.position.set(x, floorHeight(floor), z); root.add(g); solid(floor, x, z, .70, .70);
     if(!inset&&(quality.name==='high'||(quality.name==='medium'&&x<0&&z<0)))replaceVisual(g,'potted_plant_02',.95,1.95,.95);
+  }
+  // Original fictional exhibition props, away from the window and core.
+  for(const p of PROPS.filter(p=>p.type!=='cup')){
+    if(p.type==='stool'){const g=new THREE.Group();cushioned(g,mat.fabric,0,.30,0,.45,.15,.45);for(const x of [-.15,.15])for(const z of [-.15,.15])attachBox(g,mat.timber,x,.135,z,.075,.27,.075);interactive(g,{id:p.id,kind:'item',label:'ミニスツール',floor:p.floor,x:p.x,z:p.z,y:p.y});continue}
+    const stand=new THREE.Group();stand.position.set(p.x,floorHeight(p.floor),p.z);root.add(stand);
+    cylinder(stand,mat.metal,0,.44,0,.16,.84);
+    cylinder(stand,mat.trim,0,.855,0,.25,.08);
+    cylinder(stand,mat.trim,0,.035,0,.23,.07);
+    solid(p.floor,p.x,p.z,.40,.40);
+    const g=new THREE.Group();
+    if(p.type==='orb'){
+      const gem=new THREE.Mesh(new THREE.IcosahedronGeometry(.16,2),new THREE.MeshStandardMaterial({color:0x58b3ba,roughness:.25,metalness:.36,emissive:0x155d63,emissiveIntensity:.15}));
+      gem.position.y=.17;g.add(gem);
+      cylinder(g,mat.bronze,0,.02,0,.112,.04);
+    }else{
+      const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(.135,1),mat.ceramic);stone.position.y=.145;g.add(stone);
+      cylinder(g,mat.trim,0,.025,0,.095,.05);
+    }
+    interactive(g,{id:p.id,kind:'item',label:p.type==='orb'?'光のオブジェ':'展示用オブジェ',floor:p.floor,x:p.x,z:p.z,y:p.y});
   }
   for (const z of [-3.4, 3.4]) for (const x of [-5.5, 5.5]) plant(58, x, z);
   for (const [i, x] of [-11.6, -8.8, 8.8, 11.6].entries()) {
@@ -745,10 +766,11 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     if ([state.x, state.y, state.z].every(Number.isFinite)) {
       object.mesh.position.set(state.x, state.y, state.z);
       // Geometry identity remains stable; subsequent interactions follow the moved object.
-      const floor = Math.floor((state.y + .15) / FLOOR_STEP) + 58;
+      const floor = Number.isInteger(state.floor)?state.floor:Math.floor((state.y + .15) / FLOOR_STEP) + 58;
       object.floor = Math.min(61, Math.max(58, floor));
     }
     if (Number.isFinite(state.yaw)) object.mesh.rotation.y = state.yaw;
+    if (Number.isFinite(state.roll)) object.mesh.rotation.z = state.roll;
     if (typeof state.broken === 'boolean') object.mesh.visible = !state.broken;
   }
 
@@ -790,5 +812,5 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
   }
   root.traverse(o=>{if(o.isMesh&&!o.material?.transparent){o.receiveShadow=true;o.castShadow=true}});
   loadVisuals();
-  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.22:-.09}}, walkable, lightFloor, update() {}, setItem };
+  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.22:-.09}}, walkable, lightFloor, update(time,dt=.016) {animatePerson(staff,{gesture:'idle',speed:0},dt)}, setItem };
 }

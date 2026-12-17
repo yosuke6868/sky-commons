@@ -65,6 +65,7 @@ export function connectRoom({ onSnapshot = () => {}, onStatus = () => {} } = {})
   return {
     get id() { return id; },
     sendPose(value) { pendingPose = { ...value }; },
+    async sendAction(value,pose){if(pose&&!await send('pose',pose))return false;return send('action',value)},
     sendItem(itemId, value) { return send('item', { ...value }, itemId); },
     close,
   };
