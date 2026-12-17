@@ -18,37 +18,54 @@ function patchMaterial(material,light,hasBatch){
     shader.uniforms.osakaDaylight={value:light.daylight};
     shader.fragmentShader='uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-      // The fictional occupied tower replaces only the overlapping upper portion of the surveyed tower.
       if(abs(vOsaka.x)<100.0 && abs(vOsaka.z)<100.0 && vOsaka.y>-65.0) discard;
       ${facade?`
-      float buildingSeed=fract(sin(vBuilding*19.297+7.93)*43758.5453);
-      vec3 palette=mix(vec3(.45,.51,.54),vec3(.92,.83,.72),buildingSeed);
-      diffuseColor.rgb*=palette;
-      if(abs(vOsakaNormal.y)>.65)diffuseColor.rgb*=vec3(.64,.66,.65);
-      if(abs(vOsakaNormal.y)<0.42){
-        float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;
-        vec2 grid=fract(vec2(u/3.2,(vOsaka.y+350.0)/3.6));
-        vec2 aa=max(fwidth(vec2(u/3.2,(vOsaka.y+350.0)/3.6)),vec2(.003));
-        float w=smoothstep(.22-aa.x,.22+aa.x,grid.x)*(1.-smoothstep(.79-aa.x,.79+aa.x,grid.x));
-        w*=smoothstep(.28-aa.y,.28+aa.y,grid.y)*(1.-smoothstep(.80-aa.y,.80+aa.y,grid.y));
-        w=mix(w,.30,smoothstep(.12,.50,max(aa.x,aa.y)));
-        float rnd=fract(sin(dot(floor(vec2(u/3.2,(vOsaka.y+350.0)/3.6)),vec2(12.9898,78.233)))*43758.5453);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.19,.24)+rnd*.045,w*.83);
-        // Occupancy is illustrative on untextured surveyed buildings, not real-time data.
-        float occupied=step(.58,rnd);
-        diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.83,.51,.20), w*occupied*(1.-osakaDaylight)*.72);
-      }`:''}
+      float seed=fract(sin(vBuilding*19.297+7.93)*43758.5453);
+      // LOD1 buildings do not contain measured facade imagery. Apply a stable,
+      // varied architectural vocabulary rather than a single identical window grid.
+      float typ=floor(seed*5.);
+      float width=mix(1.7,4.2,fract(seed*8.11));
+      float height=mix(2.85,4.15,fract(seed*11.43));
+      vec3 plaster=mix(vec3(.38,.41,.43),vec3(.78,.70,.59),fract(seed*13.51));
+      vec3 glass=mix(vec3(.075,.13,.17),vec3(.22,.29,.32),fract(seed*27.9));
+      vec3 palette=mix(plaster,vec3(.49,.57,.61),step(3.5,typ)*.67);
+      float rooftop=smoothstep(.45,.72,abs(vOsakaNormal.y));
+      vec2 roofCoord=vOsaka.xz*.18;
+      float roofSeam=min(fract(roofCoord.x),fract(roofCoord.y));
+      float roofDetail=1.-smoothstep(.025,.06+max(fwidth(roofCoord.x),fwidth(roofCoord.y)),roofSeam);
+      vec3 roofColor=mix(vec3(.20,.24,.25),vec3(.54,.50,.43),fract(seed*18.7))*(1.-.21*roofDetail);
+      diffuseColor.rgb*=mix(palette,roofColor,rooftop);
+      float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;
+      vec2 cell=vec2(u/width,(vOsaka.y+350.)/height);
+      vec2 grid=fract(cell),aa=max(fwidth(cell),vec2(.003));
+      float detail=1.-smoothstep(.18,.75,max(aa.x,aa.y));
+      vec2 margin=vec2(mix(.13,.32,fract(seed*9.1)),mix(.15,.35,fract(seed*32.1)));
+      float win=smoothstep(margin.x-aa.x,margin.x+aa.x,grid.x)*(1.-smoothstep(1.-margin.x-aa.x,1.-margin.x+aa.x,grid.x));
+      win*=smoothstep(margin.y-aa.y,margin.y+aa.y,grid.y)*(1.-smoothstep(.86-aa.y,.86+aa.y,grid.y));
+      float rnd=fract(sin(dot(floor(cell),vec2(12.9898,78.233))+seed*19.)*43758.5453);
+      float band=1.-smoothstep(.028,.055+aa.y,abs(grid.y-.91));
+      float mullion=1.-smoothstep(.012,.035+aa.x,abs(grid.x-.5));
+      float sill=1.-smoothstep(.02,.06+aa.y,abs(grid.y-.15));
+      float facadeWeight=1.-rooftop;
+      diffuseColor.rgb=mix(diffuseColor.rgb,glass*(.75+rnd*.50),mix(.30,win,detail)*facadeWeight);
+      diffuseColor.rgb*=1.-facadeWeight*detail*(band*.22+sill*.16+mullion*win*.20);
+      `:' '}
     `);
-    if(facade && shader.fragmentShader.includes('#include <emissivemap_fragment>')) shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      if(abs(vOsakaNormal.y)<.42){float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;vec2 grid=fract(vec2(u/3.2,(vOsaka.y+350.)/3.6));
-      float win=step(.22,grid.x)*step(grid.x,.79)*step(.28,grid.y)*step(grid.y,.80);
-      float seed=fract(sin(dot(floor(vec2(u/3.2,(vOsaka.y+350.)/3.6)),vec2(12.9898,78.233)))*43758.5453);
-      float detail=1.-smoothstep(.22,.65,max(fwidth(u/3.2),fwidth(vOsaka.y/3.6)));
-      totalEmissiveRadiance+=vec3(.95,.54,.22)*mix(.10,win*step(.58,seed),detail)*(1.-osakaDaylight)*.78;}
+    // Night exposure is local to the exterior, independent of the bright
+    // interior environment probe. Preserve measured daytime texture colours.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight*=mix(vec3(.10,.16,.24),vec3(1.),osakaDaylight);
+      ${facade?`
+      float occupied=step(mix(.56,.86,seed),rnd);
+      vec3 lamp=mix(vec3(1.0,.52,.20),vec3(.68,.81,1.0),step(.78,rnd));
+      outgoingLight+=lamp*mix(.035,win*occupied,detail)*(1.-osakaDaylight)*facadeWeight*.80;
+      `:' '}
+      #include <opaque_fragment>
     `);
+
   };
-  material.customProgramCacheKey=()=> (facade?'osaka-untextured-v6':'osaka-textured-v4')+(hasBatch?'-batch':'');
-  if(facade&&material.color){material.color.setHex(0xa6a6a0);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
+  material.customProgramCacheKey=()=> (facade?'osaka-untextured-v8':'osaka-textured-v5')+(hasBatch?'-batch':'');
+  if(facade&&material.color){material.color.setHex(0xc9c9c4);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
   material.needsUpdate=true;
 }
 async function image(url){const r=await fetch(url,{mode:'cors',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('image '+r.status);return createImageBitmap(await r.blob())}
@@ -73,8 +90,11 @@ async function groundTile(group,x,y,z,quality,light){
   function height(u,v){
     if(!pixels)return 38;
     const U=((x+u)/factor-px)*255,V=((y+v)/factor-py)*255;
-    const i=(Math.max(0,Math.min(255,Math.round(V)))*256+Math.max(0,Math.min(255,Math.round(U))))*4;
-    let n=pixels[i]*65536+pixels[i+1]*256+pixels[i+2];if(n===8388608)return 38;if(n>8388608)n-=16777216;return 38+n*.01;
+    const sample=(x,y)=>{const i=(Math.max(0,Math.min(255,y))*256+Math.max(0,Math.min(255,x)))*4;
+      let n=pixels[i]*65536+pixels[i+1]*256+pixels[i+2];if(n===8388608)return 38;if(n>8388608)n-=16777216;return 38+n*.01;};
+    const ix=Math.floor(U),iy=Math.floor(V),fx=U-ix,fy=V-iy;
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(sample(ix,iy),sample(ix+1,iy),fx),THREE.MathUtils.lerp(sample(ix,iy+1),sample(ix+1,iy+1),fx),fy);
+
   }
   for(let j=0;j<=segments;j++)for(let i=0;i<=segments;i++){
     const u=i/segments,v=j/segments,p=point(x+u,y+v,z,height(u,v)-1);
@@ -85,12 +105,12 @@ async function groundTile(group,x,y,z,quality,light){
   const tex=new THREE.Texture(photo);tex.flipY=false; // ImageBitmap is uploaded with its original top-down orientation.
   // Texture coordinates use GL bottom-up; invert the V coordinate explicitly for ImageBitmap.
   const uvs=geo.attributes.uv;for(let i=0;i<uvs.count;i++)uvs.setY(i,1-uvs.getY(i));
-  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=quality.anisotropy;tex.needsUpdate=true;
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=quality.anisotropy;tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;tex.needsUpdate=true;
   const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0x293445).lerp(new THREE.Color(0xe2dfd7),light.daylight)}));group.add(mesh);return mesh;
 }
 export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}){
-  const mobile=quality===QUALITY.low||quality.name==='low';
-  const tiles=new TilesRenderer(mobile?'/assets/osaka-mobile-tiles.json':'/assets/osaka-near-tiles.json');tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
+  const mobile=quality===QUALITY.low||quality.name==='low',high=quality.name==='high';
+  const tiles=new TilesRenderer(mobile?'/assets/osaka-mobile-tiles.json':high?'/assets/osaka-high-tiles.json':'/assets/osaka-near-tiles.json');tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
   // PLATEAU 2024 b3dm uses the legacy CESIUM_RTC extension rather than a feature-table RTC_CENTER.
@@ -103,7 +123,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   // The built-in distance-priority path requests selected near ground leaves
   // before high-error, sparse ancestor meshes in distant districts.
   tiles.loadAncestors=false;tiles.loadSiblings=!mobile;
-  tiles.errorFalloff=mobile?18:8;tiles.errorFalloffDensity=.00015;
+  tiles.errorFalloff=mobile?18:high?4:8;tiles.errorFalloffDensity=high?.00008:.00015;
   // Coarse all-direction coverage prevents a completely empty skyline when changing view.
   const overview=[];
   for(let i=0;i<4;i++){
@@ -118,14 +138,14 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
   // has arrived; avoids coplanar overlap and holes under partial tile failures.
-  const jobs=[],baseZ=13,radius=mobile?3:4,maximum=mobile?16:17;
+  const jobs=[],baseZ=13,radius=mobile?3:high?5:4,maximum=mobile?16:high?18:17;
   const cx=Math.floor(tileX(SITE.lon,baseZ)),cy=Math.floor(tileY(SITE.lat,baseZ));
   const distance=(x,y,z)=>Math.hypot(x+.5-tileX(SITE.lon,z),y+.5-tileY(SITE.lat,z))/2**(z-baseZ);
   function refine(x,y,z){
     if(z>=maximum)return false;
     const px=tileX(SITE.lon,z),py=tileY(SITE.lat,z);
     const d=Math.hypot(Math.max(x-px,px-x-1,0),Math.max(y-py,py-y-1,0));
-    return d<({13:.58,14:1.0,15:1.05,16:1.1}[z]||0);
+    return d<({13:.65,14:1.25,15:1.45,16:1.65,17:1.1}[z]||0);
   }
   function enqueueChildren(parent){
     if(!refine(parent.x,parent.y,parent.z))return;
@@ -154,5 +174,22 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     }
   }
   for(let i=0;i<6;i++)run();
-  let lastUpdate=-Infinity;return {resize(){tiles.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update()},get stats(){return {loaded,failed,ground,groundFailed}}};
+  let lastUpdate=-Infinity,lastFrame=0,slowFrames=0,fastFrames=0,lodScale=1;
+  function setLodScale(scale){
+    lodScale=scale;tiles.errorTarget=quality.tiles*scale;
+    for(const c of overview)tiles.setResolution(c,quality.overview/scale,quality.overview/scale);
+    tiles.downloadQueue.maxJobsPerOrigin=scale>1?4:mobile?6:12;
+  }
+  return {resize(){tiles.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){
+    const now=performance.now(),dt=now-lastFrame;lastFrame=now;
+    // Sustained GPU overload should not request even more city geometry.
+    // Recover slowly to avoid thrashing when turning or loading a tile.
+    if(dt>100&&dt<5000){slowFrames++;fastFrames=0;}
+    else if(dt<45){fastFrames++;slowFrames=Math.max(0,slowFrames-1);}
+    else {slowFrames=Math.max(0,slowFrames-1);fastFrames=0;}
+    if(slowFrames>=8&&lodScale<3){setLodScale(Math.min(3,lodScale*1.5));slowFrames=0;}
+    if(fastFrames>=180&&lodScale>1){setLodScale(Math.max(1,lodScale/1.5));fastFrames=0;}
+    if(now-lastUpdate<(mobile?120:65)*lodScale)return;
+    lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update();
+  },get stats(){return {loaded,failed,ground,groundFailed,lodScale}}};
 }

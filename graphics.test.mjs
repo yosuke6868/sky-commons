@@ -26,9 +26,9 @@ test('all floor transitions set configured shadow size and preserve interaction 
  assert.equal(sun.shadow.mapSize.x,1024);
  for(const f of [58,59,60,61]){world.lightFloor(f);assert.equal(sun.target.position.y,world.floorHeight(f));assert.ok(world.interactables.find(x=>x.id==='lift-'+f));}
 });
-test('both local-detail manifests contain real, unique nearby leaf tiles without overlapping ancestor branches',async()=>{
+test('all local-detail manifests contain real, unique nearby leaf tiles without overlapping ancestor branches',async()=>{
  const {readFile}=await import('node:fs/promises');
- for(const [file,min] of [['osaka-near-tiles.json',100],['osaka-mobile-tiles.json',35]]){
+ for(const [file,min] of [['osaka-near-tiles.json',100],['osaka-mobile-tiles.json',35],['osaka-high-tiles.json',250]]){
   const {root}=JSON.parse(await readFile(new URL('./assets/'+file,import.meta.url),'utf8'));
   const leaves=root.children.filter(x=>x.content?.uri.endsWith('.b3dm')&&!x.children?.length);
   assert.ok(leaves.length>=min);
