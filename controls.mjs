@@ -1,4 +1,4 @@
-export function createControls(canvas, stick, knob, {onAction,onMenu,onThrow,onEffect,isActive,onLockChange=()=>{}}) {
+export function createControls(canvas, stick, knob, {onAction,onMenu,onThrow,onEffect,onDrink,isActive,onLockChange=()=>{}}) {
   const keys=new Set();
   const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
   let yaw=0,pitch=0,axisX=0,axisY=0,lookId=null,stickId=null,lastX=0,lastY=0;
@@ -28,7 +28,8 @@ export function createControls(canvas, stick, knob, {onAction,onMenu,onThrow,onE
     if(!isActive()||e.ctrlKey||e.metaKey||e.altKey||e.target?.isContentEditable||e.target?.matches?.('input,textarea,select'))return;
     if(e.code==='KeyE'&&!e.repeat){e.preventDefault();onAction();return}
     if(e.code==='KeyF'&&!e.repeat){e.preventDefault();onThrow?.();return}
-    if(e.code==='KeyG'&&!e.repeat){e.preventDefault();onEffect?.();return}
+    if(e.code==='KeyR'&&!e.repeat&&onDrink){e.preventDefault();onDrink();return}
+    if(e.code==='KeyG'&&!e.repeat&&onEffect){e.preventDefault();onEffect();return}
     if(e.code==='KeyM'&&!e.repeat){e.preventDefault();onMenu?.();return}
     if(movementKeys.has(e.code)){e.preventDefault();keys.add(e.code)}
   });
