@@ -68,7 +68,7 @@ export function createReflectionProbes(renderer,scene,quality,world=null){
     select(floor){level=floor;scene.environment=cache.get(floor)?.texture||fallback;neededAt=performance.now()+120;},
     update(now){
       if((world?world.isRoof(level):level===61)||cache.has(level)||now<neededAt)return;
-      const hidden=scene.children.filter(o=>o.name.startsWith('PLATEAU ')||o.name.startsWith('GSI '));
+      const hidden=scene.children.filter(o=>o.name.startsWith('PLATEAU ')||o.name.startsWith('GSI ')||o.name.startsWith('Regional ')||o.name==='Osaka metro night radiance');
       const visibility=hidden.map(o=>o.visible),shadows=renderer.shadowMap.enabled;
       try{
         hidden.forEach(o=>o.visible=false);renderer.shadowMap.enabled=false;scene.environment=fallback;
