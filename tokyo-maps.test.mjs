@@ -103,3 +103,8 @@ test('local day, night and elevation atlases ship at each near zoom',async()=>{
  }
  const dem=await readFile('assets/tokyo-dem-13.png');assert.equal(dem.readUInt32BE(16),768);assert.equal(dem.readUInt32BE(20),512);
 });
+test('coincident peers do not obscure the first-person camera and reappear after separation',async()=>{
+ const {createPeers}=await import('./peers.mjs'),scene=new THREE.Scene(),peers=createPeers(scene,()=>0),player=new THREE.Vector3(3,0,4),other={id:'remote',floor:150,x:3,z:4,yaw:0};
+ peers.update([other],'local',.1,player,150);const avatar=scene.children[0].children[0];
+ assert.ok(!avatar.visible);player.x+=2;peers.update([other],'local',.1,player,150);assert.ok(avatar.visible);
+});

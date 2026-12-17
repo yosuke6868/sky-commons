@@ -5,6 +5,7 @@ import {TOKYO_SITE,AZABUDAI_SITE} from './maps.mjs';
 import {materials} from './world-materials.mjs';
 import {landscape} from './world.mjs';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {leafGeometry} from './graphics.mjs';
 
 const metal=(color,roughness=.38,metalness=.55)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const lamp=(color=0xffdfb2)=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:2,roughness:.52});
@@ -83,7 +84,7 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
   const hemi=new THREE.HemisphereLight(0xdceaff,0x988779,.4),sun=new THREE.DirectionalLight(0xffebd6,1.12);
   scene.add(hemi,sun);
   const floorMat=mat.nwStone,finish=mat.marble,frame=mat.nwFrame,accent=mat.bronze,ceiling=mat.ceiling;
-  const glow=mat.lamp,glass=mat.nwGlass,black=mat.trim,fabric=mat.fabric,plants=mat.leaf;
+  const glow=mat.lamp,glass=mat.nwGlass,fabric=mat.fabric;
   const pools=Array.from({length:4},()=>{const p=new THREE.PointLight(0xffdfae,0,14,2);scene.add(p);return p});
   const key=new THREE.DirectionalLight(0xffecd1,.8);
   key.castShadow=true;key.shadow.mapSize.set(quality.shadowSize,quality.shadowSize);
@@ -93,6 +94,19 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
     attachBox(root,mat.deck,x,y+.17,z,w-.10,.33,d-.10);
     const cushion=new THREE.Mesh(new RoundedBoxGeometry(w,.21,d,3,.09),fabric);
     cushion.position.set(x,y+.43,z);cushion.castShadow=true;root.add(cushion);
+  }
+  function planted(x,y,z,w,d,seed){
+    attachBox(root,mat.pot,x,y+.29,z,w,.58,d);
+    attachBox(root,mat.soil,x,y+.585,z,w-.09,.025,d-.09);
+    const rand=seededRandom(seed),count=Math.max(60,Math.round(quality.leafCount*.65)),leaves=new THREE.InstancedMesh(leafGeometry(),mat.leaf,count);
+    const dummy=new THREE.Object3D(),color=new THREE.Color();
+    for(let i=0;i<count;i++){
+      const cluster=i%5,a=i*2.399,r=.10+rand()*.33,h=.60+rand()*.64;
+      dummy.position.set(x+Math.cos(a)*r*.85,y+h,z+(cluster-2)*d*.16+Math.sin(a)*r);
+      const size=.17+rand()*.25;dummy.scale.set(size*.75,size,size);dummy.rotation.set((rand()-.5)*1.6,a,(rand()-.5)*1.4);dummy.updateMatrix();
+      leaves.setMatrixAt(i,dummy.matrix);color.setHSL(.22+rand()*.08,.38+rand()*.28,.30+rand()*.18);leaves.setColorAt(i,color);
+    }
+    leaves.computeBoundingSphere();root.add(leaves);
   }
   function solid(floor,x,z,w,d){colliders.push({floor,minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2})}
   for(const floor of map.levels){
@@ -151,8 +165,7 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
       }
       for(const x of [-15,15]){
         for(const z of [-5.8,5.8]){
-          attachBox(root,accent,x,y+.28,z,1.2,.56,2.4);solid(floor,x,z,1.2,2.4);
-          for(let j=0;j<5;j++){const shrub=new THREE.Mesh(new THREE.IcosahedronGeometry(.43,2),plants);shrub.position.set(x+(j%2-.5)*.42,y+.80,z-1+j*.5);shrub.scale.set(.8,1.2,1);root.add(shrub)}
+          planted(x,y,z,1.2,2.4,Math.round(x*11+z*23+floor));solid(floor,x,z,1.2,2.4);
         }
       }
       signage(root,'SKY LOBBY',0,y+3.0,-coreD/2-.045,3,.55,Math.PI);
@@ -161,8 +174,7 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
   root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;if(o.geometry.type!=='ExtrudeGeometry')o.castShadow=true}});
   const tower=makeTokyoTower(scene,geoPoint(TOKYO_SITE,map.site),isTower,light);
   const azabudai=makeAzabudaiTower(scene,geoPoint(AZABUDAI_SITE,map.site),!isTower,light);
-  let activeFloor=map.entryFloor;
-  function lightFloor(floor){activeFloor=floor;const d=map.deck(floor),y=d.y,h=isTower?3.35:4.55;key.position.set(-d.width*.36,y+h-.2,d.depth*.33);key.target.position.set(0,y,0);key.target.updateMatrixWorld();key.shadow.needsUpdate=true;for(let i=0;i<4;i++)pools[i].position.set((i%2?1:-1)*d.width*.32,y+h-.2,(i<2?1:-1)*d.depth*.32)}
+  function lightFloor(floor){const d=map.deck(floor),y=d.y,h=isTower?3.35:4.55;key.position.set(-d.width*.36,y+h-.2,d.depth*.33);key.target.position.set(0,y,0);key.target.updateMatrixWorld();key.shadow.needsUpdate=true;for(let i=0;i<4;i++)pools[i].position.set((i%2?1:-1)*d.width*.32,y+h-.2,(i<2?1:-1)*d.depth*.32)}
   function updateLight(){
     updateLandscape();hemi.intensity=.14+.38*light.daylight;sun.position.copy(light.sunDirection).multiplyScalar(65);sun.intensity=1.12*light.daylight;
     key.intensity=.48+.62*light.daylight;for(const p of pools)p.intensity=12+76*light.night;glow.emissiveIntensity=.65+1.05*light.night;tower.update();azabudai.update();
