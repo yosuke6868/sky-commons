@@ -1,0 +1,13 @@
+# Stage 6 — seven-tower regression
+
+Released order: Osaka → Tokyo Tower → Lotte World Tower → Azabudai → Landmark Tower → Shin-Yokohama Prince → Sunshine 60 → Osaka. No map selection screen.
+
+- `npm test`: 71/71 passed; `npm run build` and Wrangler deploy dry-run passed (590 assets).
+- Added a two-round room-state regression for player identity, counts, peer isolation, and shared coarse location on all seven maps. Production WebSocket smoke test independently traversed all seven map IDs and returned to Osaka on the same connection.
+- Fixed the browser pointer-lock acquisition warp (including a movement event that precedes pointerlockchange); added a deterministic regression for the lock guard. Interior reflection probes exclude streamed outdoor regional geometry and Osaka night radiance, avoiding unnecessary work. No measured real-device GPU performance claim.
+- PC low-quality small-viewport browser cycle: all eight snapshots (including start and return) maintained session ID and correct spawn pitch. Portrait touch night cycle: all eight map snapshots and screenshots. The initial harness flagged only explicitly blocked external Osaka tile fetch errors (PC 98 pairs; portrait 237 pairs). The regression script now counts those messages separately rather than failing on deliberate network isolation.
+- Reduced-viewport landscape touch day cycle: all eight snapshots and screenshots passed; 454 deliberately blocked external tile messages were counted, with no other browser errors. At the artificially reduced 240×160 viewport credits overlap parts of the controls; this is not a full-size phone layout or hardware performance test.
+- Individual map checks in stages 3–5 covered both floors, day PC/night touch views, lift interaction and next-tower behavior; stage 6 additionally captured high-quality software-rendered views of Seoul, Landmark and Sunshine 60. The full PC all-assets-and-screenshot cycle stopped when software Chromium closed on Azabudai; a lighter cycle verified the transitions instead.
+
+## Scope limits
+Tests ran with software WebGL, not a physical GPU or iOS/Android device. The isolated browser deliberately blocked external Osaka PLATEAU requests, so the Osaka external scenery itself was not verified by that run. Seoul is an approximate geographic reconstruction with estimated heights, not photoreal aerial data or an architectural survey. Original interior designs are virtual interpretations. For full local-scene and screenshot recheck, run `npm run dev`, then `CHROMIUM_PATH=/path/to/chromium python scripts/verify-tower-cycle.py`; optional `SKY_VERIFY_FAST=1` reduces viewport and tile-completion requirement, and `SKY_VERIFY_NO_SCREENSHOT=1` isolates the switch without capture.
