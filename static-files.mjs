@@ -1,2 +1,2 @@
 // Files served by both runtimes; city-runtime and network are special build outputs.
-export const STATIC_FILES=Object.freeze(['index.html','style.css','_headers','location-entry.mjs','main.mjs','controls.mjs','world.mjs','graphics.mjs','render-pipeline.mjs','motion.mjs','geo.mjs','presence.mjs','beacons.mjs','ambience.mjs','layout.mjs','movement.mjs','peers.mjs','world-materials.mjs','world-primitives.mjs']);
+export const STATIC_FILES=Object.freeze(['index.html','style.css','_headers','location-entry.mjs','main.mjs','controls.mjs','world.mjs','graphics.mjs','render-pipeline.mjs','motion.mjs','geo.mjs','presence.mjs','beacons.mjs','ambience.mjs','layout.mjs','movement.mjs','peers.mjs','world-materials.mjs','world-primitives.mjs','maps.mjs']);

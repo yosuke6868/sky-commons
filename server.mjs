@@ -54,8 +54,8 @@ export function createServer({ room = createRoom(), threeRoot = defaultThree, sw
   const connections = new Map();
   const sessionTokens = new Map();
   const unsubscribe = room.subscribe(snapshot => {
-    for (const res of connections.values()) {
-      if (!event(res, 'snapshot', snapshot) && res.writableLength > 128 * 1024) res.destroy();
+    for (const [id,res] of connections) {
+      if (!event(res, 'snapshot', room.snapshotFor(id)) && res.writableLength > 128 * 1024) res.destroy();
     }
   });
   const timer = setInterval(() => {
@@ -76,12 +76,12 @@ export function createServer({ room = createRoom(), threeRoot = defaultThree, sw
       if (req.method === 'GET' && path === '/api/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
         res.flushHeaders();
-        const id = room.join();
+        const id = room.join(url.searchParams.get('map'));
         connections.set(id, res);
         const token = randomUUID();
         sessionTokens.set(id, token);
         event(res, 'welcome', { id, token });
-        event(res, 'snapshot', room.snapshot());
+        event(res, 'snapshot', room.snapshotFor(id));
         res.on('close', () => {
           connections.delete(id);
           sessionTokens.delete(id);

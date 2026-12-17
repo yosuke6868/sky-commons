@@ -1,22 +1,22 @@
 import * as THREE from 'three';
 import {earthToLocal,ecef,SITE} from './geo.mjs';
 import {cellCenter} from './presence.mjs';
-const matrix=earthToLocal(),rad=Math.PI/180,R=6371008.8,localRadius=28000;
+const rad=Math.PI/180,R=6371008.8,localRadius=28000;
 // Initial great-circle bearing, unlike a flat longitude difference, works
 // across the dateline and for locations on the other side of the planet.
-export function beaconPlacement(cell){
+export function beaconPlacement(cell,site=SITE){
   const center=cellCenter(cell);if(!center)return null;
-  const a=SITE.lat*rad,b=center.lat*rad,dl=(center.lon-SITE.lon)*rad;
+  const a=site.lat*rad,b=center.lat*rad,dl=(center.lon-site.lon)*rad;
   const east=Math.cos(b)*Math.sin(dl),north=Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(dl);
   const dot=Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(dl);
   const distance=R*Math.atan2(Math.hypot(east,north),dot);
-  if(distance<=localRadius)return {position:ecef(center.lat,center.lon,0).applyMatrix4(matrix),distance,far:false};
+  if(distance<=localRadius)return {position:ecef(center.lat,center.lon,0).applyMatrix4(earthToLocal(site)),distance,far:false};
   // Beyond the actual Osaka terrain use a directional horizon indicator.
   // Its position is NOT the location itself: the bearing remains correct,
   // while drawing it within the camera range ensures Tokyo is not culled.
   const bearing=Math.atan2(east,north);
   const radius=23000+3000*(1-Math.exp(-(distance-localRadius)/500000));
-  return {position:new THREE.Vector3(radius*Math.sin(bearing),-SITE.height-radius*radius/(2*R),-radius*Math.cos(bearing)),distance,far:true};
+  return {position:new THREE.Vector3(radius*Math.sin(bearing),-site.height-radius*radius/(2*R),-radius*Math.cos(bearing)),distance,far:true};
 }
 export function beaconPosition(cell){return beaconPlacement(cell)?.position??null}
 // The room generates only playerN aliases. Reject unexpected names and cap
@@ -62,7 +62,7 @@ function updateLabel(group,names,distance){
   label.position.y=Math.max(18,distance*(group.name==='distant direction beacon'?.04:.015));
   group.add(label);
 }
-export function createBeacons(scene){
+export function createBeacons(scene,site=SITE){
   const group=new THREE.Group();group.name='anonymous consented location beacons';scene.add(group);
   const geometry=new THREE.CylinderGeometry(1,1,1,24,1,true);
   const core=new THREE.MeshBasicMaterial({color:0x9defff,transparent:true,opacity:.9,depthWrite:false,fog:false,side:THREE.DoubleSide,toneMapped:false});
@@ -73,7 +73,7 @@ export function createBeacons(scene){
   function update(cells=[]){
     const seen=new Set();
     for(const cell of cells){
-      const marker=beaconPlacement(cell);if(!marker)continue;
+      const marker=beaconPlacement(cell,site);if(!marker)continue;
       const p=marker.position,key=cell.latCell+':'+cell.lonCell;seen.add(key);
       const existing=objects.get(key);
       if(existing){updateLabel(existing,beaconNames(cell),existing.userData.distance);continue}
