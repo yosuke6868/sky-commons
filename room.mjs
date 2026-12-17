@@ -12,12 +12,19 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
   function snapshot(){
     // Empty legacy field prevents cached older clients from crashing during rollout.
     // The room stores no mutable objects or item actions.
-    const cells=new Map();for(const {cell} of clients.values())if(cell)cells.set(cell.latCell+':'+cell.lonCell,cell);
-    return {players:[...clients.values()].map(({id,pose})=>({id,...pose})),items:{},count:clients.size,locationCells:[...cells.values()].map(cell=>({...cell}))};
+    const cells=new Map();
+    for(const {cell,number} of [...clients.values()].sort((a,b)=>a.number-b.number)){
+      if(!cell)continue;
+      const key=cell.latCell+':'+cell.lonCell;
+      if(!cells.has(key))cells.set(key,{...cell,names:[]});
+      cells.get(key).names.push('player'+number);
+    }
+    return {players:[...clients.values()].map(({id,number,pose})=>({id,name:'player'+number,...pose})),items:{},count:clients.size,locationCells:[...cells.values()]};
   }
   function publish(){const s=snapshot();for(const listener of listeners)listener(s)}
   function join(){
-    const id=makeId();clients.set(id,{id,seen:now(),pose:{x:-10,y:10,z:-8.4,yaw:-1.18,floor:60}});publish();return id;
+    const used=new Set([...clients.values()].map(client=>client.number));let number=1;while(used.has(number))number++;
+    const id=makeId();clients.set(id,{id,number,seen:now(),pose:{x:-10,y:10,z:-8.4,yaw:-1.18,floor:60}});publish();return id;
   }
   function leave(id){if(!clients.delete(id))return false;publish();return true}
   function touch(id){const client=clients.get(id);if(!client)return false;client.seen=now();return true}

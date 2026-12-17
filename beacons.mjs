@@ -19,6 +19,44 @@ export function beaconPlacement(cell){
   return {position:new THREE.Vector3(radius*Math.sin(bearing),-SITE.height-radius*radius/(2*R),-radius*Math.cos(bearing)),distance,far:true};
 }
 export function beaconPosition(cell){return beaconPlacement(cell)?.position??null}
+// The room generates only playerN aliases. Reject unexpected names and cap
+// labels to the room limit, including when interacting with older servers.
+export function beaconNames(cell){
+  if(!Array.isArray(cell?.names))return [];
+  return [...new Set(cell.names.filter(n=>typeof n==='string'&&/^player[1-9]\d{0,3}$/.test(n)))].slice(0,30).sort((a,b)=>Number(a.slice(6))-Number(b.slice(6)));
+}
+function removeLabel(group){
+  const label=group.getObjectByName('beacon player names');
+  if(!label)return;
+  group.remove(label);label.material.map?.dispose();label.material.dispose();
+}
+function updateLabel(group,names,distance,height){
+  const key=names.join(',');
+  if(group.userData.playerNamesKey===key)return;
+  group.userData.playerNamesKey=key;group.userData.playerNames=names;
+  removeLabel(group);
+  if(!names.length||typeof document==='undefined')return;
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  const rowHeight=58,font='bold 42px system-ui, sans-serif';
+  ctx.font=font;
+  canvas.width=Math.ceil(Math.max(...names.map(n=>ctx.measureText(n).width)))+28;
+  canvas.height=rowHeight*names.length+12;
+  ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.lineJoin='round';ctx.strokeStyle='#07111f';ctx.lineWidth=7;ctx.fillStyle='#ffffff';
+  names.forEach((name,i)=>{
+    const y=6+(i+.5)*rowHeight;
+    ctx.strokeText(name,canvas.width/2,y);ctx.fillText(name,canvas.width/2,y);
+  });
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  const material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,fog:false,toneMapped:false});
+  const label=new THREE.Sprite(material);label.name='beacon player names';label.center.set(.5,0);
+  // World-space label with approximately constant apparent size on screen.
+  const units=Math.max(1,Math.hypot(distance,height)*.00070);
+  label.scale.set(canvas.width*units,canvas.height*units,1);
+  label.position.y=height+Math.max(10,distance*.004);
+  group.add(label);
+}
 export function createBeacons(scene){
   const group=new THREE.Group();group.name='anonymous consented location beacons';scene.add(group);
   const geometry=new THREE.CylinderGeometry(1,1,1,24,1,true);
@@ -32,17 +70,18 @@ export function createBeacons(scene){
     for(const cell of cells){
       const marker=beaconPlacement(cell);if(!marker)continue;
       const p=marker.position,key=cell.latCell+':'+cell.lonCell;seen.add(key);
-      if(objects.has(key))continue;
+      const existing=objects.get(key);
+      if(existing){updateLabel(existing,beaconNames(cell),existing.userData.distance,existing.userData.height);continue}
       const g=new THREE.Group(),distance=Math.hypot(p.x,p.z);
       const radius=marker.far?Math.max(65,distance*.003):Math.max(5,distance*.0025);
-      const height=marker.far?distance*.24:Math.max(1100,distance*.15);
+      const height=5*(marker.far?distance*.24:Math.max(1100,distance*.15));
       g.name=marker.far?'distant direction beacon':'local geographic beacon';
       for(const [m,r] of [[marker.far?farCore:core,radius],[marker.far?farGlow:glow,radius*3]]){
         const mesh=new THREE.Mesh(geometry,m);mesh.scale.set(r,height,r);mesh.position.y=height/2;g.add(mesh)
       }
-      g.position.copy(p);group.add(g);objects.set(key,g);
+      g.position.copy(p);g.userData.distance=distance;g.userData.height=height;updateLabel(g,beaconNames(cell),distance,height);group.add(g);objects.set(key,g);
     }
-    for(const [key,g] of objects)if(!seen.has(key)){group.remove(g);objects.delete(key)}
+    for(const [key,g] of objects)if(!seen.has(key)){removeLabel(g);group.remove(g);objects.delete(key)}
   }
   return {update};
 }
