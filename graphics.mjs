@@ -1,0 +1,76 @@
+import * as THREE from 'three';
+
+// Rendering policy is independent of room state and controls.
+export const QUALITY = Object.freeze({
+  low: Object.freeze({pixelRatio:1.15,shadowSize:1024,tiles:19,overview:100,cache:128,leafCount:90,geometry:12,anisotropy:4}),
+  medium: Object.freeze({pixelRatio:1.5,shadowSize:2048,tiles:10,overview:180,cache:256,leafCount:180,geometry:24,anisotropy:8}),
+  high: Object.freeze({pixelRatio:2,shadowSize:4096,tiles:5,overview:300,cache:512,leafCount:320,geometry:32,anisotropy:16})
+});
+export function graphicsPolicy({mobile=false,memory=8,cores=8,requested=''}={}) {
+  const name=Object.hasOwn(QUALITY,requested)?requested:mobile?'low':memory>=8&&cores>=8?'high':'medium';
+  return {name,...QUALITY[name]};
+}
+export function osakaLight(date=new Date(),override='') {
+  const h=(date.getUTCHours()+9+date.getUTCMinutes()/60)%24;
+  const daylight=override==='day'?1:override==='night'?0:THREE.MathUtils.smoothstep(h,6,8)*(1-THREE.MathUtils.smoothstep(h,16.5,18.5));
+  return {daylight,night:1-daylight,sunDirection:new THREE.Vector3(-.72,.48,.50).normalize()};
+}
+export function configureRenderer(renderer,quality) {
+  renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio||1,quality.pixelRatio));
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=.96;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate=false;
+  renderer.shadowMap.needsUpdate=true;
+}
+
+// Tapered, curved leaf with a raised midrib, not a flattened sphere.
+export function leafGeometry() {
+  const verts=[],uv=[],idx=[];
+  for(let j=0;j<=8;j++){
+    const t=j/8,w=Math.sin(Math.PI*t)**.85;
+    for(let i=0;i<3;i++){
+      const u=i-1;verts.push(u*w*.46, .20*t*t + (1-Math.abs(u))*.10*w,t-.5);
+      uv.push(i/2,t);
+      if(j<8&&i<2){const k=j*3+i;idx.push(k,k+3,k+1,k+1,k+3,k+4)}
+    }
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+function mesh(parent,geo,mat,x,y,z,sx=1,sy=1,sz=1){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);parent.add(m);return m}
+function limb(parent,a,b,r1,r2,mat){const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b),v=end.clone().sub(start);
+  const o=mesh(parent,new THREE.CylinderGeometry(r2,r1,v.length(),12),mat,...start.clone().add(end).multiplyScalar(.5).toArray());o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());return o}
+const sphere=new THREE.SphereGeometry(1,24,16);
+const personMats={
+  skin:new THREE.MeshStandardMaterial({color:0xb98262,roughness:.72}),hair:new THREE.MeshStandardMaterial({color:0x221b18,roughness:.92}),
+  shirt:new THREE.MeshStandardMaterial({color:0xd4d6d5,roughness:.9}),coat:new THREE.MeshStandardMaterial({color:0x354652,roughness:.9}),
+  apron:new THREE.MeshStandardMaterial({color:0x403029,roughness:.95}),pants:new THREE.MeshStandardMaterial({color:0x292b30,roughness:.9}),shoe:new THREE.MeshStandardMaterial({color:0x19191c,roughness:.6}),
+  eye:new THREE.MeshStandardMaterial({color:0x24201e,roughness:.45})
+};
+// Shared skeleton dimensions; staff and peers share the same visual proportions.
+const avatarTemplates=new Map();
+export function createPerson({staff=false}={}) {
+  if(avatarTemplates.has(staff))return avatarTemplates.get(staff).clone(true);
+  const g=new THREE.Group(),m=personMats,body=staff?m.shirt:m.coat;
+  mesh(g,sphere,body,0,1.15,0,.218,.33,.133);
+  mesh(g,sphere,m.pants,0,.85,0,.18,.17,.12);
+  if(staff)mesh(g,sphere,m.apron,0,1.10,-.095,.185,.32,.060);
+  for(const sign of [-1,1]){
+    limb(g,[sign*.17,1.35,0],[sign*.25,1.08,0],.073,.056,body);
+    limb(g,[sign*.25,1.08,0],[sign*.24,.86,-.05],.056,.044,body);
+    mesh(g,sphere,m.skin,sign*.24,.82,-.05,.047,.074,.037);
+    limb(g,[sign*.085,.85,0],[sign*.09,.46,.012],.094,.067,m.pants);
+    limb(g,[sign*.09,.46,.012],[sign*.10,.10,0],.067,.049,m.pants);
+    mesh(g,sphere,m.shoe,sign*.10,.07,-.065,.075,.057,.145);
+    mesh(g,sphere,m.skin,sign*.12,1.56,0,.029,.052,.028);
+    mesh(g,sphere,m.eye,sign*.049,1.586,-.111,.018,.008,.008);
+  }
+  limb(g,[0,1.39,0],[0,1.52,0],.063,.061,m.skin);
+  mesh(g,sphere,m.skin,0,1.59,0,.125,.165,.119);
+  mesh(g,sphere,m.hair,0,1.675,.025,.13,.094,.125);
+  mesh(g,sphere,m.skin,0,1.56,-.12,.029,.04,.034);
+  avatarTemplates.set(staff,g);return g.clone(true);
+}
