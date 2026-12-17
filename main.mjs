@@ -156,7 +156,7 @@ function frame(now){
   if(!switching&&now-lastPose>100){lastPose=now;sendPose()}
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
-  probes.update(now);peers.update(snapshot.players,room?.id,dt);updateAction();pipeline.render(dt);
+  probes.update(now);peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();pipeline.render(dt);
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);

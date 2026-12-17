@@ -9,7 +9,7 @@ import {materials} from './world-materials.mjs';
 import {seededRandom,texture,attachBox,cylinder,signage} from './world-primitives.mjs';
 export {floorHeight} from './layout.mjs';
 
-function landscape(scene,light) {
+export function landscape(scene,light,{includeTower=true,groundY=-430}={}) {
   scene.background = new THREE.Color(0x101b34).lerp(new THREE.Color(0xb6c8d8),light.daylight);
   scene.fog = new THREE.FogExp2(new THREE.Color(0x182238).lerp(new THREE.Color(0xc4d2dc),light.daylight), .000047);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(29500, 48, 24), new THREE.ShaderMaterial({
@@ -29,10 +29,10 @@ function landscape(scene,light) {
   }));
   sky.renderOrder = -100; scene.add(sky);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(62000, 62000), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x14202b).lerp(new THREE.Color(0x72838a),light.daylight) }));
-  ground.position.y = -430; ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  ground.position.y = groundY; ground.rotation.x = -Math.PI / 2; scene.add(ground);
   const tower = new THREE.Group();
   attachBox(tower, new THREE.MeshStandardMaterial({ color: 0x65747e, metalness: .3, roughness: .5 }), 0, -150.55, 0, WIDTH, 300, DEPTH);
-  scene.add(tower);
+  if(includeTower)scene.add(tower);
   const warm=new THREE.Color(0xe69a70);
   return function updateLandscape(){
     const d=light.daylight,t=light.twilight||0;
