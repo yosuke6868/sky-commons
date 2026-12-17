@@ -25,6 +25,9 @@ export function createControls(canvas, stick, knob, {onAction,isActive,onLockCha
   });
   document.addEventListener('mousemove',e=>{
     if(!isActive())return;
+    // Chromium can report a cursor-recentering warp on pointer lock. A single
+    // enormous event is not a real continuous look gesture.
+    if(Math.abs(e.movementX)>260||Math.abs(e.movementY)>260)return;
     if(document.pointerLockElement===lockTarget||(autoLook&&lookId===null&&e.target===canvas))look(e.movementX,e.movementY);
   });
   addEventListener('keydown',e=>{

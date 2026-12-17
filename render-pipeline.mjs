@@ -43,7 +43,7 @@ class InteriorOcclusion extends ShaderPass {
 export function createRenderPipeline(renderer,scene,camera,quality,light){
   // Mobile keeps the forward path, avoiding offscreen HDR buffers.
   if(quality.name==='low'||!renderer.extensions.has('EXT_color_buffer_float'))return {
-    resize(w,h){renderer.setSize(w,h,false)},render(){renderer.render(scene,camera)}
+    resize(w,h){renderer.setSize(w,h,false)},render(){renderer.render(scene,camera)},dispose(){}
   };
   const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthTexture:new THREE.DepthTexture(1,1,THREE.UnsignedIntType),samples:quality.name==='high'?4:0});
   const composer=new EffectComposer(renderer,target);
@@ -51,27 +51,28 @@ export function createRenderPipeline(renderer,scene,camera,quality,light){
   composer.addPass(new InteriorOcclusion(camera,quality));
   const bloom=quality.name==='high'?new UnrealBloomPass(new THREE.Vector2(1,1),.18+.18*light.night,.35,1.30):null;if(bloom)composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  return {resize(w,h){renderer.setSize(w,h,false);composer.setSize(w,h)},render(dt){if(bloom)bloom.strength=.18+.18*light.night;composer.render(dt)}};
+  return {resize(w,h){renderer.setSize(w,h,false);composer.setSize(w,h)},render(dt){if(bloom)bloom.strength=.18+.18*light.night;composer.render(dt)},dispose(){for(const pass of composer.passes)pass.dispose?.();composer.dispose()}};
 }
 
 // One cached local reflection probe per occupied floor, only on the high tier.
 // Captures actual architecture, sky and lighting instead of a generic showroom.
-export function createReflectionProbes(renderer,scene,quality){
+export function createReflectionProbes(renderer,scene,quality,world=null){
   if(quality.name!=='high'||!renderer.extensions.has('EXT_color_buffer_float'))return {select(){},update(){},invalidate(){}};
   const fallback=scene.environment,cache=new Map();
   const target=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType});
   const cube=new THREE.CubeCamera(.12,32000,target),pmrem=new THREE.PMREMGenerator(renderer);
   let level=ENTRY_FLOOR,neededAt=performance.now()+120;
   return {
+    dispose(){for(const entry of cache.values())if(entry.texture!==fallback)entry.dispose?.();cache.clear();target.dispose();pmrem.dispose()},
     invalidate(){for(const entry of cache.values())if(entry.texture!==fallback)entry.dispose?.();cache.clear();scene.environment=fallback;neededAt=performance.now()+650;},
     select(floor){level=floor;scene.environment=cache.get(floor)?.texture||fallback;neededAt=performance.now()+120;},
     update(now){
-      if(level===61||cache.has(level)||now<neededAt)return;
-      const hidden=scene.children.filter(o=>o.name==='PLATEAU Osaka 2024'||o.name==='GSI aerial terrain');
+      if((world?world.isRoof(level):level===61)||cache.has(level)||now<neededAt)return;
+      const hidden=scene.children.filter(o=>o.name.startsWith('PLATEAU ')||o.name.startsWith('GSI '));
       const visibility=hidden.map(o=>o.visible),shadows=renderer.shadowMap.enabled;
       try{
         hidden.forEach(o=>o.visible=false);renderer.shadowMap.enabled=false;scene.environment=fallback;
-        cube.position.set(-10,floorHeight(level)+2.15,-8.2);cube.update(renderer,scene);
+        const p=world?.spawnPose(level);cube.position.set(p?.x??-10,(p?.y??floorHeight(level))+2.15,p?.z??-8.2);cube.update(renderer,scene);
         const probe=pmrem.fromCubemap(target.texture);cache.set(level,probe);scene.environment=probe.texture;
       }catch(error){console.warn('Local reflection probe unavailable',error);cache.set(level,{texture:fallback});scene.environment=fallback;}
       finally{hidden.forEach((o,i)=>o.visible=visibility[i]);renderer.shadowMap.enabled=shadows;renderer.shadowMap.needsUpdate=true;}

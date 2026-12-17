@@ -5,7 +5,8 @@ import {getMap,DEFAULT_MAP,resolveMap,MAPS} from './maps.mjs';
 const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
 export function validPose(v,map=DEFAULT_MAP){
   return !!v&&map.levels.includes(v.floor)&&finite(v.x,-map.width/2,map.width/2)&&finite(v.z,-map.depth/2,map.depth/2)&&
-    finite(v.y,map.floorHeight(v.floor)-.1,map.floorHeight(v.floor)+.1)&&finite(v.yaw,-10000,10000);
+    finite(v.y,map.floorHeight(v.floor)-.1,map.floorHeight(v.floor)+.1)&&finite(v.yaw,-10000,10000)&&
+    (map.id===DEFAULT_MAP.id||map.walkable(v.floor,v.x,v.z));
 }
 export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
   const clients=new Map(),listeners=new Set();
