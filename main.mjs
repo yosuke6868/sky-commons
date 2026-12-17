@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
-import {createControls} from './controls.mjs?v=18';
+import {createTokyoWorld} from './tokyo-world.mjs';
+import {createControls} from './controls.mjs?v=20';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {createOsakaCity} from './city-runtime.mjs';
+import {createOsakaCity,createTokyoCity} from './city-runtime.mjs';
 import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
@@ -14,90 +15,145 @@ import {createBeacons} from './beacons.mjs?v=18';
 import {attachLocationSender} from './location-entry.mjs?v=18';
 
 const $=id=>document.getElementById(id);
-const view=$('view'), lift=$('lift'), consent=$('location-consent');
+const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('tower-next');
 const params=new URLSearchParams(location.search);
-const map=initialMap(params,globalThis.localStorage);
-let renderer, room, floor=map.entryFloor, lastPose=0,snapshot={players:[],count:0};
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(62,1,.06,65000);scene.add(camera);
+let storage;try{storage=globalThis.localStorage}catch{}
+let map=initialMap(params,storage),room,floor=map.entryFloor,lastPose=0,snapshot={players:[],count:0},lastCells=[];
+let switching=false,renderer,context,visualRevision=0,probeRevision=0,lastLight=-Infinity,lastAudio=-Infinity,lastProbeLight=0;
 const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory||4,cores:navigator.hardwareConcurrency||4,requested:params.get('quality')});
-const light=osakaLight(new Date(),params.get('light'),map.site);
+const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 document.documentElement.dataset.quality=quality.name;
 try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:quality.name==='high'?'high-performance':'default'});configureRenderer(renderer,quality);view.append(renderer.domElement)}catch(e){$('connection').textContent='3D描画を開始できません';throw e}
-const pmrem=new THREE.PMREMGenerator(renderer),environment=new RoomEnvironment();scene.environment=pmrem.fromScene(environment,.06).texture;scene.environmentIntensity=.42+.48*light.daylight;environment.dispose();pmrem.dispose();
-const city=createOsakaCity(scene,camera,renderer,{quality,light,onStatus(s){const credits=document.querySelector('.credits');if(credits)credits.firstChild.textContent=(s.failed&&!s.loaded?'大阪の3D景観を取得できません · ':!s.loaded?'大阪の3D景観を読み込み中 · ':'')+'3D都市モデル：国土交通省 PLATEAU（2024年度）・';document.documentElement.dataset.cityTiles=String(s.loaded);document.documentElement.dataset.terrainTiles=String(s.ground)}});
-let visualRevision=0;
-const world=createWorld(scene,{quality,light,onVisualChange(){visualRevision++;renderer.shadowMap.needsUpdate=true}}),player=world.spawn(floor).clone();
-const pipeline=createRenderPipeline(renderer,scene,camera,quality,light),probes=createReflectionProbes(renderer,scene,quality);
-const peers=createPeers(scene),beacons=createBeacons(scene,map.site),ambience=createAmbience();
-function applySnapshot(s){if(s.mapId&&s.mapId!==map.id)return;snapshot=s;beacons.update(s.locationCells||[]);$('connection').textContent=`● ${s.count}人`}
-const active=()=>!lift.open&&!consent.open;
-const desktop=matchMedia('(pointer:fine) and (hover:hover)');
+const pmrem=new THREE.PMREMGenerator(renderer),environment=new RoomEnvironment(),environmentTarget=pmrem.fromScene(environment,.06);
+environment.dispose();pmrem.dispose();
+
+function creditsFor(target,s={loaded:0,ground:0,failed:0}){
+  const credits=document.querySelector('.credits'),isOsaka=target.id==='osaka';
+  if(credits)credits.firstChild.textContent=(s.failed&&!s.loaded?'3D景観の取得に失敗 · ':!s.loaded?'3D景観を読み込み中 · ':'')+'3D都市モデル：国土交通省 PLATEAU（'+(isOsaka?'2024':'2025')+'年度）・';
+  if(credits)credits.lastChild.textContent=isOsaka?'を加工（SKY COMMONS・推定夜景）':'を加工（展望空間・タワー外観は創作、夜景は推定）';
+  document.documentElement.dataset.cityTiles=String(s.loaded||0);document.documentElement.dataset.terrainTiles=String(s.ground||0);
+}
+function disposeContext(ctx){
+  if(!ctx)return;ctx.disposed=true;ctx.peers.update([],null,0);ctx.beacons.update([]);
+  ctx.city.dispose?.();ctx.probes.dispose?.();ctx.pipeline.dispose?.();ctx.world.dispose?.();
+  // De-duplicate materials, geometry and textures shared inside the scene.
+  const geometries=new Set(),materials=new Set(),textures=new Set();
+  ctx.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);o.shadow?.map?.dispose()});
+  for(const m of materials){for(const t of Object.values(m))if(t?.isTexture)textures.add(t);m.dispose()}
+  for(const t of textures){if(t!==environmentTarget.texture){t.image?.close?.();t.dispose()}}
+  for(const g of geometries)g.dispose();
+  ctx.scene.clear();renderer.renderLists.dispose();
+}
+function createContext(target){
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(62,1,.06,65000);scene.add(camera);
+  const light=osakaLight(new Date(),params.get('light'),target.site);
+  scene.environment=environmentTarget.texture;scene.environmentIntensity=.42+.48*light.daylight;
+  const ctx={scene,camera,light,target,disposed:false};
+  const onVisualChange=()=>{if(!ctx.disposed&&context===ctx){visualRevision++;renderer.shadowMap.needsUpdate=true}};
+  const world=target.id==='osaka'?createWorld(scene,{quality,light,onVisualChange}):createTokyoWorld(scene,{map:target,quality,light,onVisualChange});
+  ctx.world=world;ctx.player=world.spawn(target.entryFloor).clone();
+  const cityFactory=target.id==='osaka'?createOsakaCity:createTokyoCity;
+  ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
+  ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
+  ctx.probes=createReflectionProbes(renderer,scene,quality,target);ctx.probes.select(target.entryFloor);
+  ctx.peers=createPeers(scene,target.floorHeight);ctx.beacons=createBeacons(scene,target.site);
+  return ctx;
+}
+context=createContext(map);
+const ambience=createAmbience();
+const active=()=>!switching&&!lift.open&&!consent.open;
 const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,lockTarget:view,autoLookOnEntry:desktop.matches});
 function resumeLook(dialog){dialog.close();if(desktop.matches)control.lock()}
-control.setView(world.spawnYaw,world.spawnPitch);
-document.documentElement.dataset.map=map.id;document.title='SKY COMMONS — '+map.name;$('tower').textContent=map.name;rememberMap(map.id,globalThis.localStorage);
-$('tower-next').hidden=MAPS.length<2;
 const ray=new THREE.Raycaster(),focusPoint=new THREE.Vector2(0,0);
 function openDialog(dialog){control.reset();if(!dialog.open)dialog.showModal();control.unlock()}
+function updateConnection(s){$('connection').textContent='● '+s.count+'人'+(s.total>s.count?' / 全'+s.total+'人':'')}
+function applySnapshot(s){
+  lastCells=s.locationCells||[];context.beacons.update(lastCells);
+  if(s.mapId&&s.mapId!==map.id)return;snapshot=s;updateConnection(s);
+}
+function renderMapUI(){
+  document.documentElement.dataset.map=map.id;document.title='SKY COMMONS — '+map.name;view.setAttribute('aria-label',map.name+'展望空間');
+  $('tower').textContent=map.name;$('floor').textContent=map.label(floor);
+  nextButton.hidden=MAPS.length<2;nextButton.title='次：'+nextMap(map.id).name+(desktop.matches?' [T]':'');
+  nextButton.setAttribute('aria-label','タワー移動：'+nextMap(map.id).name);
+  const buttons=map.id==='osaka'?'':[...map.levels].reverse().map(f=>'<button data-floor="'+f+'">'+map.label(f)+'</button>').join('');
+  // Osaka's four historical choices are preserved with their original labels.
+  lift.querySelector('.floors').innerHTML=buttons||[...map.levels].reverse().map(f=>'<button data-floor="'+f+'">'+map.label(f)+'</button>').join('');
+  rememberMap(map.id,storage);const url=new URL(location.href);if(map.id==='osaka')url.searchParams.delete('map');else url.searchParams.set('map',map.id);history.replaceState(null,'',url);
+  creditsFor(map,context.city.stats);control.setView(context.world.spawnYaw,context.world.spawnPitch);
+  // Warm the next Tokyo manifest, without constructing an inactive world.
+  if(nextMap(map.id).id!=='osaka')setTimeout(()=>{if(!document.hidden)fetch('/assets/tokyo-tiles.json',{cache:'force-cache'}).catch(()=>{})},1000);
+}
 function findLift(){
   if(!active())return null;
-  ray.setFromCamera(focusPoint,camera);
-  const lift=world.interactables.find(i=>i.floor===floor);
-  if(!lift)return null;
-  const hits=ray.intersectObject(lift.mesh,true);
-  return hits.length&&hits[0].distance<3.4?lift:null;
+  ray.setFromCamera(focusPoint,context.camera);
+  const target=context.world.interactables.find(i=>i.floor===floor);
+  if(!target)return null;
+  const hits=ray.intersectObject(target.mesh,true);
+  return hits.length&&hits[0].distance<3.4?target:null;
 }
 function updateAction(){
-  const action=$('action'),target=findLift();
-  action.hidden=!target;
+  const action=$('action'),target=findLift();action.hidden=!target;
   if(target){const text='エレベーター'+(desktop.matches?' [E]':'');if(action.textContent!==text)action.textContent=text}
 }
 function setFloor(next){
-  floor=next;probes.select(next);world.lightFloor(next);renderer.shadowMap.needsUpdate=true;
+  if(!map.levels.includes(next))return;
+  const {world,player,probes}=context;floor=next;probes.select(next);world.lightFloor(next);renderer.shadowMap.needsUpdate=true;
   player.copy(world.spawn(next));$('floor').textContent=map.label(next);
   const v=world.viewForFloor(next);control.setView(v.yaw,v.pitch);sendPose();control.reset();
 }
 function interact(){if(findLift())openDialog(lift)}
-function move(dt){if(active())movePlayer(player,world.colliders,floor,control.move,control.yaw,dt,map.walkable)}
-function poseState(){return {x:player.x,y:world.floorHeight(floor),z:player.z,yaw:control.yaw,floor,mapId:map.id}}
+function move(dt){if(active())movePlayer(context.player,context.world.colliders,floor,control.move,control.yaw,dt,map.walkable)}
+function poseState(){const {player,world}=context;return {x:player.x,y:world.floorHeight(floor),z:player.z,yaw:control.yaw,floor,mapId:map.id}}
 function sendPose(){room?.sendPose(poseState())}
-function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
-addEventListener('resize',resize);resize();
-// Entry consent requests pointer lock; the controls also support immediate
-// hover look when the browser denies that request.
+function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
+async function switchTower(){
+  if(!active()||MAPS.length<2)return;
+  switching=true;control.reset();nextButton.disabled=true;nextButton.textContent='移動中…';
+  // Give the browser one paint for progress, then atomically swap the scene.
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const target=nextMap(map.id),previous=context;
+  try{
+    const prepared=createContext(target);context=prepared;map=target;floor=map.entryFloor;
+    snapshot={players:[],count:0};$('connection').textContent='接続中…';prepared.beacons.update(lastCells);
+    lastProbeLight=prepared.light.daylight;lastLight=-Infinity;lastAudio=-Infinity;visualRevision=0;probeRevision=0;
+    renderMapUI();resize();sendPose();disposeContext(previous);
+  }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗'}
+  finally{switching=false;nextButton.disabled=false;nextButton.textContent='タワー移動';control.reset();if(desktop.matches)control.lock()}
+}
+nextButton.addEventListener('click',switchTower);
+addEventListener('keydown',event=>{if(event.code==='KeyT'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&active()){event.preventDefault();void switchTower()}});
+renderMapUI();resize();addEventListener('resize',resize);
+// Same transport and location consent across every scene.
 room=connectRoom({mapId:map.id,onSnapshot:applySnapshot,onStatus(status){
-  if(status!=='connected'){snapshot={players:[],count:0};beacons.update([]);}
+  if(status!=='connected'){snapshot={players:[],count:0};lastCells=[];context.beacons.update([])}
   if(status!=='connected')$('connection').textContent=({connecting:'接続中…',reconnecting:'再接続中…',error:'接続失敗・再読み込みしてください',closed:'オフライン'}[status]||status);
 }});
 $('action').addEventListener('click',interact);
-// Click/tap outside the floor selector to cancel without an extra button.
 lift.addEventListener('click',event=>{
-  if(event.target!==lift)return;
-  const box=lift.getBoundingClientRect();
+  const button=event.target.closest?.('[data-floor]');
+  if(button){setFloor(Number(button.dataset.floor));resumeLook(lift);return}
+  if(event.target!==lift)return;const box=lift.getBoundingClientRect();
   if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)resumeLook(lift);
 });
-for(const button of lift.querySelectorAll('[data-floor]'))button.addEventListener('click',()=>{setFloor(Number(button.dataset.floor));resumeLook(lift)});
-// Always enable ambience. Browsers may defer unmuted audio until a real
-// gesture; retry on touch release, mouse clicks and keyboard input.
 function ensureAmbience(){if(!ambience.running)ambience.start()}
 ensureAmbience();
 for(const event of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(event,ensureAmbience,{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)ensureAmbience()});
 attachLocationSender(cell=>room?.sendLocation(cell));
-addEventListener('pagehide',()=>{ambience.close();room?.close()});
-let last=performance.now(),probeRevision=0,lastLight=-Infinity,lastProbeLight=light.daylight,lastAudio=-Infinity;
+addEventListener('pagehide',()=>{ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
+let last=performance.now();
 function frame(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
+  const {scene,camera,light,world,player,city,pipeline,probes,peers}=context;
   if(now-lastLight>5000){
     lastLight=now;refreshOsakaLight(light,new Date(),params.get('light'),map.site);world.updateLight();scene.environmentIntensity=.42+.48*light.daylight;renderer.shadowMap.needsUpdate=true;
     if(Math.abs(light.daylight-lastProbeLight)>.025){lastProbeLight=light.daylight;visualRevision++}
   }
-  if(now-lastAudio>200){lastAudio=now;ambience.update(floor,light.daylight,now/1000)}
+  if(now-lastAudio>200){lastAudio=now;ambience.update(map.isRoof(floor)?61:60,light.daylight,now/1000)}
   move(dt);player.y=world.floorHeight(floor);
-  camera.position.set(player.x,player.y+1.64,player.z);
-  camera.rotation.order='YXZ';camera.rotation.set(control.pitch,control.yaw,0);
-  camera.updateMatrixWorld();
-  if(now-lastPose>100){lastPose=now;sendPose()}
+  camera.position.set(player.x,player.y+1.64,player.z);camera.rotation.order='YXZ';camera.rotation.set(control.pitch,control.yaw,0);camera.updateMatrixWorld();
+  if(!switching&&now-lastPose>100){lastPose=now;sendPose()}
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
   probes.update(now);peers.update(snapshot.players,room?.id,dt);updateAction();pipeline.render(dt);

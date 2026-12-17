@@ -13,3 +13,12 @@
 
 /controls.mjs
   Cache-Control: no-store
+
+/maps.mjs
+  Cache-Control: no-store
+/tokyo-world.mjs
+  Cache-Control: no-store
+/city-runtime.mjs
+  Cache-Control: no-store
+/network.mjs
+  Cache-Control: no-store
