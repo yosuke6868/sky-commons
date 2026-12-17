@@ -1,0 +1,72 @@
+{
+  "source": "PLATEAU Tokyo 2025 LOD1",
+  "origin": {
+    "lat": 35.729383,
+    "lon": 139.718153,
+    "height": 289,
+    "ground": 65
+  },
+  "tiles": 214,
+  "verts": 1388986,
+  "triangles": 2303374,
+  "files": [
+    {
+      "name": "part-00.bin.gz",
+      "bytes": 1787545,
+      "tiles": 12
+    },
+    {
+      "name": "part-01.bin.gz",
+      "bytes": 1739321,
+      "tiles": 12
+    },
+    {
+      "name": "part-02.bin.gz",
+      "bytes": 1763758,
+      "tiles": 14
+    },
+    {
+      "name": "part-03.bin.gz",
+      "bytes": 1701552,
+      "tiles": 19
+    },
+    {
+      "name": "part-04.bin.gz",
+      "bytes": 1685334,
+      "tiles": 16
+    },
+    {
+      "name": "part-05.bin.gz",
+      "bytes": 1920378,
+      "tiles": 18
+    },
+    {
+      "name": "part-06.bin.gz",
+      "bytes": 1742388,
+      "tiles": 14
+    },
+    {
+      "name": "part-07.bin.gz",
+      "bytes": 1817221,
+      "tiles": 26
+    },
+    {
+      "name": "part-08.bin.gz",
+      "bytes": 1822441,
+      "tiles": 23
+    },
+    {
+      "name": "part-09.bin.gz",
+      "bytes": 498080,
+      "tiles": 60
+    }
+  ],
+  "districts": [
+    "13116",
+    "13105",
+    "13117",
+    "13104",
+    "13119",
+    "13120"
+  ]
+}

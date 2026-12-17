@@ -48,7 +48,11 @@ const prince=deckMap({id:'shinyokohama-prince',name:'新横浜プリンスホテ
   {floor:41,label:'41F ラウンジ',y:-4.7,width:31,depth:31,shape:'round',chamfer:0,height:4.2,spawn:[5,8],yaw:2.95,pitch:-.07},
   {floor:42,label:'42F トップ オブ ヨコハマ',y:0,width:31,depth:31,shape:'round',chamfer:0,height:4.2,spawn:[5,8],yaw:2.95,pitch:-.07}
 ]});
-export const MAPS=Object.freeze([osaka,tokyo,azabudai,landmark,prince]);
+const sunshine=deckMap({id:'sunshine60',name:'池袋サンシャイン60',region:'ikebukuro',profile:'garden',site:REGION_SITES.ikebukuro,entryFloor:60,decks:[
+  {floor:59,label:'59F ラウンジ',y:-4.5,width:42,depth:35,chamfer:3,height:4.1,spawn:[10,9],yaw:-2.10,pitch:-.08},
+  {floor:60,label:'60F てんぼうパーク',y:0,width:42,depth:35,chamfer:3,height:4.4,spawn:[10,9],yaw:-2.10,pitch:-.08}
+]});
+export const MAPS=Object.freeze([osaka,tokyo,azabudai,landmark,prince,sunshine]);
 export const DEFAULT_MAP=MAPS[0];
 export const getMap=id=>MAPS.find(m=>m.id===id);
 export const resolveMap=id=>getMap(id)||DEFAULT_MAP;
