@@ -11,10 +11,11 @@
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>
-<div class="hud"><div class="status"><span id="connection" role="status">接続中…</span><span id="floor">60F</span><button id="share-location" aria-pressed="false" title="約2km単位の匿名の現在地を公開する">現在地共有</button></div></div>
+<div class="hud"><div class="status"><span id="connection" role="status">接続中…</span><span id="floor">60F</span><button id="share-location" hidden>共有停止</button><span id="location-status" role="status" hidden></span></div></div>
 <div class="credits">3D都市モデル：国土交通省 PLATEAU（2024年度）・<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">国土地理院タイル</a>を加工（SKY COMMONS・推定夜景）</div>
-<div id="control-hint">WASD：移動　E：エレベーター　画面クリック：視点操作</div>
+<div id="control-hint">WASD：移動　画面クリック：視点操作</div>
 <button id="action" hidden></button>
 <div class="touch-controls" aria-label="移動操作"><div id="stick" role="group" aria-label="移動スティック"><div id="knob"></div></div></div>
+<dialog id="location-consent" aria-labelledby="location-title" aria-describedby="location-description"><h2 id="location-title">現在地を共有しますか？</h2><p id="location-description">約2km単位に丸めた現在地を、接続中の全利用者に匿名の光の柱として表示します。正確なGPS座標は送信しません。共有しなくても入場できます。</p><div class="consent-actions"><button id="location-decline" autofocus>共有しない</button><button id="location-accept">共有する</button></div></dialog>
 <dialog id="lift"><h2>エレベーター</h2><div class="floors"><button data-floor="61">屋上</button><button data-floor="60">60F</button><button data-floor="59">59F</button><button data-floor="58">58F</button></div></dialog>
 </body></html>
