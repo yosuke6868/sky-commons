@@ -14,7 +14,8 @@ function beam(parent,mat,a,b,r){
   const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b),v=end.clone().sub(start),mesh=new THREE.Mesh(new THREE.BoxGeometry(r,v.length(),r),mat);
   mesh.position.copy(start).addScaledVector(v,.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());parent.add(mesh);return mesh;
 }
-function perimeter(w,d,c){
+function perimeter(w,d,c,shape){
+  if(shape==="round")return Array.from({length:32},(_,i)=>[Math.cos(i*Math.PI/16)*w/2,Math.sin(i*Math.PI/16)*d/2]);
   const x=w/2,z=d/2;return [[-x+c,-z],[x-c,-z],[x,-z+c],[x,z-c],[x-c,z],[-x+c,z],[-x,z-c],[-x,-z+c]];
 }
 function polygonSlab(root,mat,points,y,depth=.22){
@@ -77,8 +78,41 @@ function makeAzabudaiTower(root,origin,active,light){
   mesh.computeBoundingSphere();
   return {update(){lit.emissiveIntensity=light.night*1.3;mesh.visible=light.night>.10;}};
 }
+// Original tower exterior silhouettes, outside the playable observation bands.
+// Only the occupied tower is modelled; surrounding city comes from survey data.
+function makeRegionalTower(scene,map,light){
+  const g=new THREE.Group();g.name=map.id+' exterior';scene.add(g);
+  const depth=map.site.height-map.site.ground,shape=map.profile,base=-depth;
+  const total=shape==='landmark'?296:shape==='hotel'?150:shape==='garden'?240:555;
+  const heightAt=y=>shape==='hotel'?34:shape==='landmark'? (y<180?49:y<260?43:36):shape==='garden'?46:Math.max(10,72*(1-y/total)**.65);
+  const wall=metal(shape==='hotel'?0x677e90:shape==='landmark'?0x5b656e:0x657e8f,.33,.50),lit=lamp(0xffdbad),rand=seededRandom(7221);
+  const windows=[],dummy=new THREE.Object3D();
+  const bands=map.levels.map(f=>{const d=map.deck(f);return [depth+d.y-.3,depth+d.y+(d.height||4.55)+.3]});
+  for(let y=0;y<total;){
+    const step=Math.min(4.3,total-y),mid=y+step/2;
+    if(bands.some(([lo,hi])=>y<hi&&y+step>lo)){y+=step;continue}
+    const w=heightAt(mid),round=shape==='hotel'||shape==='seoul',d=round?w:w*.92;
+    if(round)cylinder(g,wall,0,base+mid,0,w/2,step,w/2,32);
+    else attachBox(g,wall,0,base+mid,0,w,step,d);
+    if(round){
+      const count=Math.max(8,Math.floor(Math.PI*w/3.2));
+      for(let i=0;i<count;i++)if(rand()>.72){const a=i/count*Math.PI*2;windows.push([Math.sin(a)*(w/2+.08),base+mid,Math.cos(a)*(w/2+.08),2.1,step*.50,.12,a])}
+    }else{
+      for(const sign of [-1,1]){
+        for(let x=-w/2+1.6;x<w/2-1;x+=3)if(rand()>.72)windows.push([x,base+mid,sign*(d/2+.08),2.1,step*.5,.12,0]);
+        for(let z=-d/2+1.6;z<d/2-1;z+=3)if(rand()>.72)windows.push([sign*(w/2+.08),base+mid,z,2.1,step*.5,.12,Math.PI/2]);
+      }
+    }
+    y+=step;
+  }
+  const panes=new THREE.InstancedMesh(new THREE.BoxGeometry(),lit,windows.length);
+  windows.forEach(([x,y,z,w,h,d,a],i)=>{dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.y=a;dummy.updateMatrix();panes.setMatrixAt(i,dummy.matrix)});
+  panes.computeBoundingSphere();g.add(panes);
+  const beacon=lamp(0xff4027);cylinder(g,beacon,0,base+total+.2,0,.22,.45,.22,12);
+  return {update(){panes.visible=light.night>.08;lit.emissiveIntensity=light.night*1.2;beacon.emissiveIntensity=light.night*1.7}};
+}
 export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}){
-  const isTower=map.id==='tokyo-tower',root=new THREE.Group(),colliders=[],interactables=[];
+  const isTower=map.id==='tokyo-tower',regional=!!map.region,root=new THREE.Group(),colliders=[],interactables=[];
   root.name=map.id+' architecture';scene.add(root);
   const mat=materials(quality,onVisualChange),updateLandscape=landscape(scene,light,{includeTower:false,groundY:-map.site.height-45});
   const hemi=new THREE.HemisphereLight(0xdceaff,0x988779,.4),sun=new THREE.DirectionalLight(0xffebd6,1.12);
@@ -110,7 +144,7 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
   }
   function solid(floor,x,z,w,d){colliders.push({floor,minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2})}
   for(const floor of map.levels){
-    const d=map.deck(floor),y=d.y,points=perimeter(d.width,d.depth,d.chamfer),h=isTower?3.35:4.55;
+    const d=map.deck(floor),y=d.y,points=perimeter(d.width,d.depth,d.chamfer,d.shape),h=d.height??(isTower?3.35:4.55);
     polygonSlab(root,floorMat,points,y,.28);polygonSlab(root,ceiling,points,y+h+.22,.22);
     for(let i=0;i<points.length;i++){
       const [x1,z1]=points[i],[x2,z2]=points[(i+1)%points.length],length=Math.hypot(x2-x1,z2-z1),n=Math.max(1,Math.ceil(length/(isTower?2.4:3.8)));
@@ -124,7 +158,7 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
         attachBox(root,glow,x*.96,y+h-.12,z*.96,w-.12,.04,.085,theta);
       }
     }
-    const coreW=isTower?(floor===150?6.6:3.2):11,coreD=isTower?(floor===150?6.8:3.0):9;
+    const coreW=isTower?(floor===150?6.6:3.2):regional?Math.min(11,d.width*.29):11,coreD=isTower?(floor===150?6.8:3.0):regional?Math.min(9,d.depth*.27):9;
     // Solid central core and operable elevator doors; one consistent raycast contract.
     attachBox(root,finish,0,y+h/2,0,coreW,h,coreD);
     solid(floor,0,0,coreW,coreD);
@@ -156,6 +190,47 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
         for(let i=0;i<8;i++){const a=i*Math.PI/4;const facet=new THREE.Mesh(new THREE.ConeGeometry(.95,.36,3),mirror);facet.rotation.set(Math.PI,0,a);facet.position.set(Math.sin(a)*4,y+h-.12,Math.cos(a)*4);root.add(facet)}
       }
       signage(root,'TOKYO TOWER',0,y+2.7,-coreD/2-.04,3,.48,Math.PI);
+    }else if(regional){
+      // The same Harukas material, glazing, seating and warm pools are shared;
+      // layouts remain individually adapted to each observation space.
+      const w=d.width,dep=d.depth,round=d.shape==='round',style=map.profile;
+      if(round){
+        // Curved ceiling light rhythm with radial timber beams.
+        for(let i=0;i<16;i++){const a=i*Math.PI/8;const r=w*.34;
+          attachBox(root,mat.timber,Math.sin(a)*r,y+h-.09,Math.cos(a)*r,.18,.18,w*.23,a);
+          attachBox(root,glow,Math.sin(a)*r,y+h-.20,Math.cos(a)*r,.055,.045,w*.18,a);
+        }
+        for(let i=0;i<8;i++){
+          const a=(i+.5)*Math.PI/4,x=Math.sin(a)*w*.34,z=Math.cos(a)*dep*.34;
+          // Tangential lounge seats in the circular gallery.
+          const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=a;root.add(g);
+          attachBox(g,mat.deck,0,.17,0,2.4,.34,.77);
+          const cushion=new THREE.Mesh(new RoundedBoxGeometry(2.5,.20,.82,3,.09),fabric);cushion.position.y=.44;g.add(cushion);
+          solid(floor,x,z,1.6,1.6);
+        }
+        // Planted islands adjacent to the core, away from the lift access.
+        for(const sign of [-1,1]){const x=sign*(coreW/2+1.2);planted(x,y,0,1.0,2.0,Math.round(x*23+floor));solid(floor,x,0,1,2)}
+      }else{
+        const beamStep=style==='landmark'?1.1:.75;
+        for(let x=-w*.41;x<=w*.41;x+=beamStep)attachBox(root,mat.timber,x,y+h-.10,0,.16,.17,dep*.78);
+        for(const z of [-dep*.30,dep*.30])for(const x of [-w*.25,0,w*.25]){
+          // Keep spawn and lift aisle clear.
+          if(Math.hypot(x-d.spawn[0],z-d.spawn[1])<2.4)continue;
+          seat(x,y,z,2.8,.85);solid(floor,x,z,2.8,.85);
+        }
+        for(const x of [-w*.39,w*.39])for(const z of [-dep*.17,dep*.17]){
+          planted(x,y,z,1.2,2.6,Math.round(x*11+z*23+floor));solid(floor,x,z,1.2,2.6);
+        }
+        if(style==='garden'){
+          // Green garden islands, low foliage and benches, without narrowing
+          // the circulation route between the core and panorama windows.
+          for(const sign of [-1,1]){
+            const x=sign*w*.27;attachBox(root,mat.leaf,x,y+.012,0,5,.022,6);
+            for(const z of [-2,2]){planted(x,y,z,1.2,2.0,Math.round(x*19+z+floor));solid(floor,x,z,1.2,2)}
+          }
+        }
+      }
+      signage(root,style==='landmark'?'SKY GARDEN':style==='hotel'?'TOP OF YOKOHAMA':style==='garden'?'SUNSHINE SKY PARK':'SEOUL SKY',0,y+3.0,-coreD/2-.045,4,.55,Math.PI);
     }else{
       // Azabudai: long clear glazing, timber ceiling rhythm, low seating and planters.
       for(let x=-15;x<=15;x+=.65){attachBox(root,mat.timber,x,y+h-.115,0,.17,.15,d.depth-.6);}
@@ -172,12 +247,11 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
     }
   }
   root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;if(o.geometry.type!=='ExtrudeGeometry')o.castShadow=true}});
-  const tower=makeTokyoTower(scene,geoPoint(TOKYO_SITE,map.site),isTower,light);
-  const azabudai=makeAzabudaiTower(scene,geoPoint(AZABUDAI_SITE,map.site),!isTower,light);
-  function lightFloor(floor){const d=map.deck(floor),y=d.y,h=isTower?3.35:4.55;key.position.set(-d.width*.36,y+h-.2,d.depth*.33);key.target.position.set(0,y,0);key.target.updateMatrixWorld();key.shadow.needsUpdate=true;for(let i=0;i<4;i++)pools[i].position.set((i%2?1:-1)*d.width*.32,y+h-.2,(i<2?1:-1)*d.depth*.32)}
+  const structures=regional?[makeRegionalTower(scene,map,light)]:[makeTokyoTower(scene,geoPoint(TOKYO_SITE,map.site),isTower,light),makeAzabudaiTower(scene,geoPoint(AZABUDAI_SITE,map.site),!isTower,light)];
+  function lightFloor(floor){const d=map.deck(floor),y=d.y,h=d.height??(isTower?3.35:4.55);key.position.set(-d.width*.36,y+h-.2,d.depth*.33);key.target.position.set(0,y,0);key.target.updateMatrixWorld();key.shadow.needsUpdate=true;for(let i=0;i<4;i++)pools[i].position.set((i%2?1:-1)*d.width*.32,y+h-.2,(i<2?1:-1)*d.depth*.32)}
   function updateLight(){
     updateLandscape();hemi.intensity=.14+.38*light.daylight;sun.position.copy(light.sunDirection).multiplyScalar(65);sun.intensity=1.12*light.daylight;
-    key.intensity=.48+.62*light.daylight;for(const p of pools)p.intensity=12+76*light.night;glow.emissiveIntensity=.65+1.05*light.night;tower.update();azabudai.update();
+    key.intensity=.48+.62*light.daylight;for(const p of pools)p.intensity=12+76*light.night;glow.emissiveIntensity=.65+1.05*light.night;for(const structure of structures)structure.update();
   }
   const spawn=floor=>{const p=map.spawnPose(floor);return new THREE.Vector3(p.x,p.y,p.z)};
   lightFloor(map.entryFloor);updateLight();

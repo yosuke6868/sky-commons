@@ -1,0 +1,47 @@
+{
+  "source": "PLATEAU Yokohama 2024 LOD1",
+  "origin": {
+    "lat": 35.5099852,
+    "lon": 139.6195259,
+    "height": 188,
+    "ground": 46
+  },
+  "tiles": 215,
+  "verts": 689443,
+  "triangles": 1132898,
+  "files": [
+    {
+      "name": "part-00.bin.gz",
+      "bytes": 1680731,
+      "tiles": 28
+    },
+    {
+      "name": "part-01.bin.gz",
+      "bytes": 1679591,
+      "tiles": 27
+    },
+    {
+      "name": "part-02.bin.gz",
+      "bytes": 1669997,
+      "tiles": 32
+    },
+    {
+      "name": "part-03.bin.gz",
+      "bytes": 1706623,
+      "tiles": 51
+    },
+    {
+      "name": "part-04.bin.gz",
+      "bytes": 1434910,
+      "tiles": 77
+    }
+  ],
+  "districts": [
+    "14109",
+    "14102",
+    "14118",
+    "14101",
+    "14106",
+    "14103"
+  ]
+}
