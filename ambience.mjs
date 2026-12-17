@@ -1,0 +1,36 @@
+// Procedural stereo ambience: no remote assets or microphone access.
+// Each filter uses a long crossfaded noise bed, without hard loop joins.
+export function createAmbience(){
+  let ctx,master,windGain,cityGain,roomGain,trainGain,muted=false;
+  const audioClass=globalThis.AudioContext||globalThis.webkitAudioContext;
+  function start(){
+    if(!audioClass||muted)return;
+    try{
+      if(!ctx){
+        ctx=new audioClass();master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
+        const buffer=ctx.createBuffer(2,ctx.sampleRate*12,ctx.sampleRate);
+        for(let c=0;c<2;c++){const data=buffer.getChannelData(c);let brown=0;for(let i=0;i<data.length;i++){brown=(brown+.025*(Math.random()*2-1))*.975;data[i]=brown*3;}const n=ctx.sampleRate*.5;for(let i=0;i<n;i++){const k=i/n;data[i]*=k;data[data.length-1-i]*=k}}
+        function layer(freq,q){
+          const source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;
+          const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=freq;filter.Q.value=q;
+          const gain=ctx.createGain();gain.gain.value=0;source.connect(filter);filter.connect(gain);gain.connect(master);source.start(0,Math.random()*8);return gain;
+        }
+        windGain=layer(620,.45);cityGain=layer(180,.6);roomGain=layer(850,.35);trainGain=layer(340,.7);
+      }
+      void ctx.resume().catch(()=>{});master.gain.setTargetAtTime(.35,ctx.currentTime,.3);
+    }catch{}
+  }
+  function update(floor,daylight,seconds){
+    if(!ctx)return;
+    const t=ctx.currentTime,roof=floor===61;
+    windGain.gain.setTargetAtTime(roof?.23+.09*Math.sin(seconds*.25):.012,t,.5);
+    cityGain.gain.setTargetAtTime((roof?.22:.035)*(.55+.45*daylight)*(.85+.15*Math.sin(seconds*.19)),t,.5);
+    // A distant rolling train fades in/out periodically, with subdued track rhythm.
+    const phase=(seconds%53)/53,pass=Math.exp(-Math.pow((phase-.4)/.10,2)),rhythm=.7+.3*Math.sin(seconds*11);
+    trainGain.gain.setTargetAtTime((roof?.12:.016)*pass*rhythm,t,.35);
+    roomGain.gain.setTargetAtTime(roof?0:.055,t,.5);
+  }
+  function mute(value){muted=value;if(ctx)master.gain.setTargetAtTime(value?0:.35,ctx.currentTime,.25);if(!value)start()}
+  function close(){if(ctx)void ctx.close().catch(()=>{})}
+  return {start,update,mute,close};
+}

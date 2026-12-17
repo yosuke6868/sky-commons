@@ -179,13 +179,13 @@ function landscape(scene,light) {
   scene.fog = new THREE.FogExp2(new THREE.Color(0x182238).lerp(new THREE.Color(0xc4d2dc),light.daylight), .000047);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(29500, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { low: { value: new THREE.Color(0x262a3c).lerp(new THREE.Color(0xd6e0e5),light.daylight) }, high: { value: new THREE.Color(0x0b1528).lerp(new THREE.Color(0x729dca),light.daylight) }, daylight:{value:light.daylight} },
+    uniforms: { low: { value: new THREE.Color(0x262a3c).lerp(new THREE.Color(0xd6e0e5),light.daylight) }, high: { value: new THREE.Color(0x0b1528).lerp(new THREE.Color(0x729dca),light.daylight) }, daylight:{value:light.daylight}, sunDirection:{value:light.sunDirection} },
     vertexShader: 'varying vec3 direction;void main(){direction=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader: `uniform vec3 low;uniform vec3 high;uniform float daylight;varying vec3 direction;
+    fragmentShader: `uniform vec3 low;uniform vec3 high;uniform float daylight;uniform vec3 sunDirection;varying vec3 direction;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
       void main(){vec3 d=normalize(direction);float a=smoothstep(-.06,.69,d.y);vec3 c=mix(low,high,a);
-      float sun=max(0.,dot(d,normalize(vec3(-.72,.43,.55))));c+=daylight*(vec3(.15,.10,.05)*pow(sun,22.)+vec3(1.5,1.2,.75)*pow(sun,1800.));
+      float sun=max(0.,dot(d,normalize(sunDirection)));c+=daylight*(vec3(.15,.10,.05)*pow(sun,22.)+vec3(1.5,1.2,.75)*pow(sun,1800.));
       if(d.y>.035){vec2 p=d.xz/(d.y+.16)*3.;float n=noise(p)*.55+noise(p*2.3)*.27+noise(p*5.1)*.12+noise(p*12.7)*.06;
       float cloud=smoothstep(.55,.77,n)*smoothstep(.035,.24,d.y);c=mix(c,mix(vec3(.077,.067,.089),vec3(.88,.90,.93),daylight),cloud*.76);}
       gl_FragColor=vec4(c,1.);
@@ -198,13 +198,23 @@ function landscape(scene,light) {
   const tower = new THREE.Group();
   attachBox(tower, new THREE.MeshStandardMaterial({ color: 0x65747e, metalness: .3, roughness: .5 }), 0, -150.55, 0, WIDTH, 300, DEPTH);
   scene.add(tower);
+  const warm=new THREE.Color(0xe69a70);
+  return function updateLandscape(){
+    const d=light.daylight,t=light.twilight||0;
+    scene.background.setHex(0x101b34).lerp(new THREE.Color(0xb6c8d8),d);
+    scene.fog.color.setHex(0x182238).lerp(new THREE.Color(0xc4d2dc),d).lerp(warm,t*.18);
+    const u=sky.material.uniforms;
+    u.daylight.value=d;u.low.value.setHex(0x262a3c).lerp(new THREE.Color(0xd6e0e5),d).lerp(warm,t*.6);
+    u.high.value.setHex(0x0b1528).lerp(new THREE.Color(0x729dca),d);
+    ground.material.color.setHex(0x14202b).lerp(new THREE.Color(0x72838a),d);
+  };
 }
 
 export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new Date(),'day'),onVisualChange=()=>{}}={}) {
   const mat = materials(quality,onVisualChange), interactables = [], colliders = [];
   const root = new THREE.Group(); root.name = 'commons-architecture'; scene.add(root);
-  landscape(scene,light);
-  scene.add(new THREE.HemisphereLight(0xdceaff, 0x988779, .14+.38*light.daylight));
+  const updateLandscape=landscape(scene,light);
+  const hemisphere=new THREE.HemisphereLight(0xdceaff, 0x988779, .14+.38*light.daylight);scene.add(hemisphere);
   const moon = new THREE.DirectionalLight(0xffebd6, 1.12*light.daylight); moon.position.copy(light.sunDirection).multiplyScalar(65); moon.castShadow=false;moon.shadow.mapSize.set(2048,2048);
   Object.assign(moon.shadow.camera,{left:-26,right:26,top:28,bottom:-28,near:1,far:120});
   moon.shadow.normalBias=.02;moon.shadow.bias=-.0003;scene.add(moon);
@@ -220,7 +230,9 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
   const lampPools=[[-12,-8],[12,-8],[-12,8],[12,8]].map(([x,z])=>{
     const lamp=new THREE.PointLight(0xffdfae,0,12,2);scene.add(lamp);return {lamp,x,z};
   });
+  let activeFloor=60;
   function lightFloor(floor){
+    activeFloor=floor;
     const y=floorHeight(floor);interiorKey.position.set(-12,y+4.0,8);interiorKey.target.position.set(0,y,0);
     interiorKey.target.updateMatrixWorld();interiorKey.shadow.needsUpdate=true;
     interiorKey.intensity=floor===61?1.9*light.daylight+.12:.48+.62*light.daylight;
@@ -748,5 +760,16 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
   }
   root.traverse(o=>{if(o.isMesh&&!o.material?.transparent){o.receiveShadow=true;o.castShadow=true}});
   loadVisuals();
-  return { interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.22:-.09}}, walkable, lightFloor };
+  const variableLights=[];root.traverse(o=>{if(o.isPointLight)variableLights.push(o)});
+  function updateLight(){
+    updateLandscape();
+    hemisphere.intensity=.14+.38*light.daylight;
+    moon.intensity=1.12*light.daylight;moon.position.copy(light.sunDirection).multiplyScalar(65);moon.color.setHex(0xffebd6).lerp(new THREE.Color(0xffaa70),(light.twilight||0)*.55);
+    fill.intensity=.08+.11*light.daylight;
+    marking.emissiveIntensity=light.night*.12;
+    for(const point of variableLights)point.intensity=12+24*light.night;
+    lightFloor(activeFloor);
+  }
+  updateLight();
+  return { updateLight, interactables, colliders, floorHeight, spawn, spawnYaw: -1.18, spawnPitch: -.09, viewForFloor(floor){return {yaw:({58:-2.12,59:-1.64,60:-1.18,61:2.95})[floor]??-1.18,pitch:floor===61?-.22:-.09}}, walkable, lightFloor };
 }

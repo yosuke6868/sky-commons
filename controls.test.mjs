@@ -42,7 +42,7 @@ test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',
   assert.ok(Math.abs(controls.yaw-yaw+.3)<1e-9);
   fire(win,'keydown',{code:'KeyE',target:button});assert.equal(actions,2);
   fire(win,'keydown',{code:'KeyM',target:button});assert.equal(actions,2);
-  controls.unlock();assert.equal(locked,false);
+  fire(win,'keydown',{code:'Escape',target:button});assert.equal(locked,false);
   const unlockedYaw=controls.yaw;
   fire(doc,'mousemove',{movementX:100,movementY:20});assert.equal(controls.yaw,unlockedYaw);
 

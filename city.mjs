@@ -19,8 +19,9 @@ function patchMaterial(material,light,hasBatch,northwest){
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+(hasBatch?'attribute float _batchid;\n':'')+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvOsaka=(modelMatrix*vec4(transformed,1.0)).xyz; vOsakaNormal=normalize(mat3(modelMatrix)*normal); vBuilding='+(hasBatch?'_batchid':'0.0')+';');
-    shader.uniforms.osakaDaylight={value:light.daylight};
+    shader.uniforms.osakaDaylight=light.daylightUniform||{value:light.daylight};
     shader.uniforms.northwest=northwest;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>', 'vec3 beforeFog=gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb=mix(beforeFog,gl_FragColor.rgb,osakaDaylight);');
     shader.fragmentShader='uniform float northwest; uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+NIGHT_BUILDINGS_GLSL+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       // The fictional occupied tower replaces only the overlapping upper portion of the surveyed tower.
@@ -90,7 +91,7 @@ function patchMaterial(material,light,hasBatch,northwest){
   };
   material.customProgramCacheKey=()=> (facade?'osaka-untextured-night4':'osaka-textured-night4')+(hasBatch?'-batch':'');
   if(facade&&material.color){material.color.setHex(0xe2e0da);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
-  if(light.daylight<.01)material.fog=false; // nightHaze supplies an independent atmospheric term.
+  material.fog=true; // fade scene fog with daylight; night has independent atmospheric haze.
   material.needsUpdate=true;
 }
 async function image(url){const r=await fetch(url,{mode:'cors',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('image '+r.status);return createImageBitmap(await r.blob())}
@@ -123,7 +124,7 @@ function createNightAtlas(scene,light){
     nightFarReady:{value:0},nightNearReady:{value:0},nightDetailReady:{value:0}
   };
   const atlas={reference,uniforms,get ready(){return !!uniforms.nightFarReady.value&&!!uniforms.nightNearReady.value&&!!uniforms.nightDetailReady.value}};
-  if(light.night<.01)return atlas;
+
   const loader=new THREE.TextureLoader();
   for(const [spec,key] of [[far,'nightFar'],[near,'nightNear'],[detail,'nightDetail']]){
     loader.load('/assets/osaka-night-'+spec.z+'.webp',tex=>{
@@ -145,17 +146,18 @@ function createNightAtlas(scene,light){
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geometry.setAttribute('nightMercator',new THREE.Float32BufferAttribute(mercator,2));
   geometry.setIndex(indices);geometry.computeVertexNormals();
-  const material=new THREE.MeshBasicMaterial({color:new THREE.Color(0x223040).lerp(new THREE.Color(0x72838a),light.daylight),fog:false});
+  const material=new THREE.MeshBasicMaterial({color:0x72838a,fog:false});
   installTerrainNight(material,light,{value:0},atlas,1,true);
-  const mesh=new THREE.Mesh(geometry,material);mesh.name='Osaka metro night radiance';scene.add(mesh);
+  const mesh=new THREE.Mesh(geometry,material);mesh.name='Osaka metro night radiance';mesh.visible=light.night>.05;atlas.mesh=mesh;scene.add(mesh);
   return atlas;
 }
 
 function installTerrainNight(material,light,northwest,atlas,gain,fallback=false){
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,atlas.uniforms,{northwest,tileGain:{value:gain},daylight:{value:light.daylight}});
+    Object.assign(shader.uniforms,atlas.uniforms,{northwest,tileGain:{value:gain},daylight:light.daylightUniform||{value:light.daylight}});
     shader.vertexShader='attribute vec2 nightMercator; varying vec2 vNightMercator; varying vec3 vTerrain;\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvTerrain=(modelMatrix*vec4(transformed,1.)).xyz; vNightMercator=nightMercator;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>', 'vec3 beforeFog=gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb=mix(beforeFog,gl_FragColor.rgb,daylight);');
     shader.fragmentShader='varying vec3 vTerrain; uniform float northwest,tileGain,daylight;\n'+NIGHT_ATLAS_GLSL+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float nw=northwest*smoothstep(-90.,160.,-vTerrain.x)*smoothstep(-90.,160.,-vTerrain.z);
@@ -180,7 +182,7 @@ function installTerrainNight(material,light,northwest,atlas,gain,fallback=false)
     `);
   };
   material.customProgramCacheKey=()=>fallback?'night-atlas-fallback4':'osaka-terrain-night4';
-  if(light.daylight<.01)material.fog=false;
+  material.fog=!fallback;
   material.needsUpdate=true;
 }
 
@@ -213,7 +215,7 @@ async function groundTile(group,x,y,z,quality,light,northwest,nightAtlas){
   const data=ctx.getImageData(0,0,16,16).data;
   let sum=0;for(let i=0;i<data.length;i+=4)sum+=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;
   const gain=THREE.MathUtils.clamp(.49/Math.max(.15,sum/256),.82,1.18);
-  const material=new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0x293445).lerp(new THREE.Color(0xe2dfd7),light.daylight)});
+  const material=new THREE.MeshBasicMaterial({map:tex,color:0xe2dfd7});
   installTerrainNight(material,light,northwest,nightAtlas,gain);
 
   const mesh=new THREE.Mesh(geo,material);mesh.userData.tileId=x+":"+y+":"+z;group.add(mesh);return mesh;
@@ -222,7 +224,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   const northwest={value:0};
   const mobile=quality===QUALITY.low||quality.name==='low';
   const tiles=new TilesRenderer(mobile?'/assets/osaka-mobile-tiles.json':'/assets/osaka-near-tiles.json');tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
-  if(light.night>.5)tiles.registerPlugin({name:'LOCAL_NIGHT_OVERVIEW',preprocessURL(url){return overviewCache[url]?new URL(overviewCache[url],location.origin).href:url}});
+  tiles.registerPlugin({name:'LOCAL_NIGHT_OVERVIEW',preprocessURL(url){return light.night>.5&&overviewCache[url]?new URL(overviewCache[url],location.origin).href:url}});
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
   // PLATEAU 2024 b3dm uses the legacy CESIUM_RTC extension rather than a feature-table RTC_CENTER.
@@ -236,7 +238,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   // The actual coarse outer skyline is independent of slow near-detail traversal.
   // Only use a district fallback until the main renderer has visible survey
   // content for that district. Never superimpose coarse and detailed buildings.
-  const skyline=light.night>.5?new TilesRenderer('/assets/night-overview/skyline.json'):null;
+  const skyline=new TilesRenderer('/assets/night-overview/skyline.json');
   if(skyline){
     skyline.group.name='PLATEAU distant skyline fallback';skyline.group.applyMatrix4(matrix);scene.add(skyline.group);
     skyline.manager.addHandler(/\.(gltf|glb)$/i,gltf);
@@ -348,5 +350,5 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     }
   }
   for(let i=0;i<(mobile?3:quality.name==='high'?6:4);i++)run();
-  let lastUpdate=-Infinity;return {setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus((northwest.value>.65||floor===61&&light.night>.5)&&Math.cos(camera.rotation.y-.75)>.18);landmark.visible=(northwest.value>.65||floor===61)&&[...visibleModels].some(id=>String(id).includes(LANDMARK.sourceTile))},resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline?.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update();if(skyline){skyline.update();const visibleDistricts=new Set([...visibleModels].map(districtOf));for(const [district,model] of skylineModels)model.visible=!visibleDistricts.has(district)}},get stats(){return {loaded,failed,ground,groundFailed,nightAtlas:nightAtlas.ready,skylineModels:skylineModels.size,skylineShown:[...skylineModels].filter(([,m])=>m.parent&&m.visible).map(([id])=>id),focused,resident:[...residentModels].sort(),visible:[...visibleModels].sort(),landmark:landmark.visible}}};
+  let lastUpdate=-Infinity;return {setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus((northwest.value>.65||floor===61&&light.night>.5)&&Math.cos(camera.rotation.y-.75)>.18);landmark.visible=(northwest.value>.65||floor===61)&&[...visibleModels].some(id=>String(id).includes(LANDMARK.sourceTile))},resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline?.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;nightAtlas.mesh.visible=light.night>.05;landmark.userData.updateLight?.();camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update();if(skyline){skyline.group.visible=light.night>.5;if(light.night>.5)skyline.update();const visibleDistricts=new Set([...visibleModels].map(districtOf));for(const [district,model] of skylineModels)model.visible=light.night>.5&&!visibleDistricts.has(district)}},get stats(){return {loaded,failed,ground,groundFailed,nightAtlas:nightAtlas.ready,skylineModels:skylineModels.size,skylineShown:[...skylineModels].filter(([,m])=>m.parent&&m.visible).map(([id])=>id),focused,resident:[...residentModels].sort(),visible:[...visibleModels].sort(),landmark:landmark.visible}}};
 }

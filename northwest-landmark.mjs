@@ -38,5 +38,6 @@ export function createNorthwestLandmark(light){
   cylinder(103.5,7,0.30,.55,steel,8);cylinder(107.5,1,.35,.35,beacon,8);
   // Mullions articulate the observation ring at real viewing distance.
   for(let i=0;i<16;i++){const a=i*Math.PI/8;const x=10.25*Math.cos(a),z=10.25*Math.sin(a);bar([x,85,z],[x,90,z],.12,pale)}
+  root.userData.updateLight=()=>{steel.emissiveIntensity=.10*light.night;pale.emissiveIntensity=.12*light.night;glass.emissiveIntensity=1.05*light.night;beacon.emissiveIntensity=2*light.night};
   return root;
 }

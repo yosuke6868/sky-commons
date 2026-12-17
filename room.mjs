@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {validCell} from './presence.mjs';
 
 const floors=new Set([58,59,60,61]);
 const finite=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
@@ -11,7 +12,8 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
   function snapshot(){
     // Empty legacy field prevents cached older clients from crashing during rollout.
     // The room stores no mutable objects or item actions.
-    return {players:[...clients.values()].map(({id,pose})=>({id,...pose})),items:{},count:clients.size};
+    const cells=new Map();for(const {cell} of clients.values())if(cell)cells.set(cell.latCell+':'+cell.lonCell,cell);
+    return {players:[...clients.values()].map(({id,pose})=>({id,...pose})),items:{},count:clients.size,locationCells:[...cells.values()].map(cell=>({...cell}))};
   }
   function publish(){const s=snapshot();for(const listener of listeners)listener(s)}
   function join(){
@@ -23,6 +25,11 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
     if(!validPose(value)||!touch(id))return false;
     const {x,y,z,yaw,floor}=value;clients.get(id).pose={x,y,z,yaw,floor};publish();return true;
   }
+  function location(id,value){
+    if(value!==null&&!validCell(value)||!touch(id))return false;
+    const c=clients.get(id),cell=value===null?null:{latCell:value.latCell,lonCell:value.lonCell};
+    if(JSON.stringify(c.cell??null)===JSON.stringify(cell))return true;c.cell=cell;publish();return true;
+  }
   function sweep(){
     const cutoff=now()-ttlMs,expired=[];
     for(const [id,client] of clients)if(client.seen<=cutoff){clients.delete(id);expired.push(id)}
@@ -30,5 +37,5 @@ export function createRoom({now=Date.now,makeId=randomUUID,ttlMs=60000}={}){
     return expired;
   }
   function subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener)}
-  return {join,leave,touch,pose,sweep,snapshot,subscribe};
+  return {join,leave,touch,pose,location,sweep,snapshot,subscribe};
 }

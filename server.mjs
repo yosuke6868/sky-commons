@@ -94,6 +94,7 @@ export function createServer({ room = createRoom(), threeRoot = defaultThree, sw
         if (!data || typeof data.id !== 'string' || (!connections.has(data.id) || data.token !== sessionTokens.get(data.id))) return json(res, 404, { error: 'session' });
         let ok = false;
         if (data.type === 'pose') ok = room.pose(data.id, data.value);
+        else if (data.type === 'location') ok = room.location(data.id, data.value);
         else if (data.type === 'ping') ok = room.touch(data.id);
         else if (data.type === 'leave') {
           const stream = connections.get(data.id);

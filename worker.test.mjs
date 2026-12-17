@@ -24,3 +24,12 @@ test('public connection preflight succeeds without config and rejects foreign or
  const response=await worker.fetch(req(),{});
  assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');
 });
+test('websocket location sharing relays anonymous cells and clears on revoke or disconnect',()=>{
+ const room=createSocketRoom(),a=new Socket(),b=new Socket();room.attach(a);room.attach(b);
+ const cell={latCell:6232,lonCell:15775};
+ a.post('location',{...cell,accuracy:1});assert.deepEqual(b.messages.at(-1).value.locationCells,[cell]);
+ assert.ok(b.messages.at(-1).value.players.every(p=>!('latCell' in p)));
+ a.post('location',null);assert.deepEqual(b.messages.at(-1).value.locationCells,[]);
+ a.post('location',cell);a.close();assert.deepEqual(b.messages.at(-1).value.locationCells,[]);
+ b.close();
+});
