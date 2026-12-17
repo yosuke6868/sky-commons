@@ -8,7 +8,7 @@ import { createRoom } from './room.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const defaultThree = resolve(root, 'node_modules/three');
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.b3dm': 'application/octet-stream', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json' };
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -43,7 +43,7 @@ function allowedStatic(path, threeRoot) {
     const file = resolve(threeRoot, rel);
     return file.startsWith(threeRoot + sep) ? file : null;
   }
-  if (!/^\/(?:[\w.-]+\.(?:html|css|mjs|js)|assets\/[\w./-]+\.(?:png|jpe?g|webp|glb|gltf|json))$/.test(path) ||
+  if (!/^\/(?:[\w.-]+\.(?:html|css|mjs|js)|assets\/[\w./-]+\.(?:png|jpe?g|webp|b3dm|glb|gltf|json))$/.test(path) ||
       path.split('/').includes('..') || /\/(?:server|room|room\.test)\.mjs$/.test(path)) return null;
   const file = resolve(root, path.slice(1));
   return file.startsWith(root + sep) ? file : null;
