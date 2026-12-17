@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {locationCell,cellCenter,validCell} from './presence.mjs';
 import {createRoom} from './room.mjs';
-import {beaconPosition,createBeacons} from './beacons.mjs';
+import {beaconPosition,beaconPlacement,createBeacons} from './beacons.mjs';
 import {osakaLight,refreshOsakaLight} from './graphics.mjs';
 import {createWorld} from './world.mjs';
 test('only coarse grid cells are transmitted, validated and geographically positioned',()=>{
  const cell=locationCell(34.6462,135.5135);
  assert.ok(validCell(cell));assert.deepEqual(Object.keys(cell),['latCell','lonCell']);
  const c=cellCenter(cell);assert.ok(Math.abs(c.lat-34.6462)<.01);assert.ok(Math.abs(c.lon-135.5135)<.01);
- assert.ok(beaconPosition(cell).length()<2000);assert.equal(beaconPosition(locationCell(35.7,139.7)),null);
+ assert.ok(beaconPosition(cell).length()<2000);assert.ok(beaconPosition(locationCell(35.7,139.7)).length()<28000);
  assert.equal(locationCell(NaN,135),null);assert.equal(validCell({latCell:1.5,lonCell:2}),false);
 });
 test('public cells are deduplicated, detached from player identities, revoked and expired',()=>{
@@ -35,4 +35,19 @@ test('live solar lighting keeps uniforms stable while switching sky and floor il
  refreshOsakaLight(light,new Date('2026-12-17T13:00:00Z'));world.updateLight();
  assert.equal(light.daylightUniform,uniform);assert.equal(uniform.value,0);assert.equal(scene.children.find(x=>x.isHemisphereLight).intensity,.14);
  const dawn=osakaLight(new Date('2026-12-16T21:55:00Z'));assert.ok(dawn.daylight>0&&dawn.daylight<1);
+});
+
+test('Tokyo and remote locations get visible horizon markers at their true bearings',()=>{
+ const tokyo=beaconPlacement(locationCell(35.68,139.76));
+ assert.equal(tokyo.far,true);assert.ok(tokyo.distance>390000&&tokyo.distance<420000);
+ assert.ok(tokyo.position.x>21000&&tokyo.position.z<0);
+ assert.ok(Math.hypot(tokyo.position.x,tokyo.position.z)<28000);
+ const west=beaconPlacement(locationCell(33.59,130.4));assert.ok(west.far&&west.position.x<0);
+ const local=beaconPlacement(locationCell(34.65,135.51));assert.equal(local.far,false);
+ const scene=new THREE.Scene(),beacons=createBeacons(scene);
+ beacons.update([locationCell(35.68,139.76),locationCell(33.59,130.4),locationCell(34.65,135.51)]);
+ assert.equal(scene.children[0].children.length,3);
+ const far=scene.children[0].children.find(g=>g.name==='distant direction beacon');
+ assert.ok(far.children[0].scale.y>5000&&far.children[0].scale.x>=65);
+ beacons.update([]);assert.equal(scene.children[0].children.length,0);
 });

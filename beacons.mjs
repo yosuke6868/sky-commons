@@ -1,28 +1,45 @@
 import * as THREE from 'three';
 import {earthToLocal,ecef,SITE} from './geo.mjs';
 import {cellCenter} from './presence.mjs';
-const matrix=earthToLocal();
-export function beaconPosition(cell){
+const matrix=earthToLocal(),rad=Math.PI/180,R=6371008.8,localRadius=28000;
+// Initial great-circle bearing, unlike a flat longitude difference, works
+// across the dateline and for locations on the other side of the planet.
+export function beaconPlacement(cell){
   const center=cellCenter(cell);if(!center)return null;
-  const p=ecef(center.lat,center.lon,0).applyMatrix4(matrix);
-  // The local scene is only a ~30 km radius, not a globe.
-  if(Math.hypot(p.x,p.z)>28000||Math.abs(center.lat-SITE.lat)>1||Math.abs(center.lon-SITE.lon)>1)return null;
-  return p;
+  const a=SITE.lat*rad,b=center.lat*rad,dl=(center.lon-SITE.lon)*rad;
+  const east=Math.cos(b)*Math.sin(dl),north=Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(dl);
+  const dot=Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(dl);
+  const distance=R*Math.atan2(Math.hypot(east,north),dot);
+  if(distance<=localRadius)return {position:ecef(center.lat,center.lon,0).applyMatrix4(matrix),distance,far:false};
+  // Beyond the actual Osaka terrain use a directional horizon indicator.
+  // Its position is NOT the location itself: the bearing remains correct,
+  // while drawing it within the camera range ensures Tokyo is not culled.
+  const bearing=Math.atan2(east,north);
+  const radius=23000+3000*(1-Math.exp(-(distance-localRadius)/500000));
+  return {position:new THREE.Vector3(radius*Math.sin(bearing),-SITE.height-radius*radius/(2*R),-radius*Math.cos(bearing)),distance,far:true};
 }
+export function beaconPosition(cell){return beaconPlacement(cell)?.position??null}
 export function createBeacons(scene){
   const group=new THREE.Group();group.name='anonymous consented location beacons';scene.add(group);
   const geometry=new THREE.CylinderGeometry(1,1,1,24,1,true);
-  const core=new THREE.MeshBasicMaterial({color:0x9defff,transparent:true,opacity:.84,depthWrite:false,fog:false,side:THREE.DoubleSide,toneMapped:false});
-  const glow=new THREE.MeshBasicMaterial({color:0x63bfff,transparent:true,opacity:.19,depthWrite:false,fog:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,toneMapped:false});
+  const core=new THREE.MeshBasicMaterial({color:0x9defff,transparent:true,opacity:.9,depthWrite:false,fog:false,side:THREE.DoubleSide,toneMapped:false});
+  const glow=new THREE.MeshBasicMaterial({color:0x63bfff,transparent:true,opacity:.22,depthWrite:false,fog:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,toneMapped:false});
+  const farCore=core.clone();farCore.color.setHex(0x8abaff);
+  const farGlow=glow.clone();farGlow.color.setHex(0x537bff);
   const objects=new Map();
   function update(cells=[]){
     const seen=new Set();
     for(const cell of cells){
-      const p=beaconPosition(cell);if(!p)continue;
-      const key=cell.latCell+':'+cell.lonCell;seen.add(key);
+      const marker=beaconPlacement(cell);if(!marker)continue;
+      const p=marker.position,key=cell.latCell+':'+cell.lonCell;seen.add(key);
       if(objects.has(key))continue;
-      const g=new THREE.Group(),distance=Math.hypot(p.x,p.z),radius=Math.max(4,distance*.0018),height=Math.max(1000,distance*.12);
-      for(const [m,r] of [[core,radius],[glow,radius*3]]){const mesh=new THREE.Mesh(geometry,m);mesh.scale.set(r,height,r);mesh.position.y=height/2;g.add(mesh)}
+      const g=new THREE.Group(),distance=Math.hypot(p.x,p.z);
+      const radius=marker.far?Math.max(65,distance*.003):Math.max(5,distance*.0025);
+      const height=marker.far?distance*.24:Math.max(1100,distance*.15);
+      g.name=marker.far?'distant direction beacon':'local geographic beacon';
+      for(const [m,r] of [[marker.far?farCore:core,radius],[marker.far?farGlow:glow,radius*3]]){
+        const mesh=new THREE.Mesh(geometry,m);mesh.scale.set(r,height,r);mesh.position.y=height/2;g.add(mesh)
+      }
       g.position.copy(p);group.add(g);objects.set(key,g);
     }
     for(const [key,g] of objects)if(!seen.has(key)){group.remove(g);objects.delete(key)}

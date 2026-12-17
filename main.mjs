@@ -90,11 +90,12 @@ lift.addEventListener('click',event=>{
   if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)resumeLook(lift);
 });
 for(const button of lift.querySelectorAll('[data-floor]'))button.addEventListener('click',()=>{setFloor(Number(button.dataset.floor));resumeLook(lift)});
-// Audio can only be unlocked after a real browser gesture.
-let muted=false;
-document.addEventListener('pointerdown',()=>ambience.start(),{once:true});
-addEventListener('keydown',()=>ambience.start(),{once:true});
-$('sound').addEventListener('click',()=>{muted=!muted;ambience.mute(muted);$('sound').textContent=muted?'音 OFF':'音 ON';$('sound').setAttribute('aria-pressed',String(muted));$('sound').setAttribute('aria-label',muted?'環境音を再生する':'環境音を消す')});
+// Always enable ambience. Browsers may defer unmuted audio until a real
+// gesture; retry on touch release, mouse clicks and keyboard input.
+function ensureAmbience(){if(!ambience.running)ambience.start()}
+ensureAmbience();
+for(const event of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(event,ensureAmbience,{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)ensureAmbience()});
 const share=$('share-location');let sharing=false,watch=null,epoch=0;
 function stopSharing(label='現在地共有'){
   sharing=false;epoch++;if(watch!==null)navigator.geolocation?.clearWatch(watch);watch=null;
