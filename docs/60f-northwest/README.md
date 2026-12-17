@@ -1,4 +1,5 @@
 # 60F 北西窓際の局所改修 — 公開保留
+> 初回候補の記録。再改修・最新判定は [recheck/README.md](recheck/README.md) を参照。
 
 基準 main: `3961d0ed02f9c6ed8c37b69b101a7675a8ea861e` (PR #2)。
 2026-12-17 JST の作業開始時・終了時に、公開配信の index.html、style.css、main.mjs、controls.mjs、world.mjs、graphics.mjs、render-pipeline.mjs、city-runtime.mjs の8件と基準のソース/生成物のバイト一致を確認。公開SHA専用エンドポイントは存在しないため、SHAは main と配信内容の照合による。Draft #3は未変更。

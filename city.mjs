@@ -75,7 +75,7 @@ function patchMaterial(material,light,hasBatch,northwest){
         float seed=fract(sin(dot(floor(coord)+vBuilding,vec2(12.9898,78.233)))*43758.5453);
         float detail=1.-smoothstep(.15,.65,max(fwidth(coord.x),fwidth(coord.y)));
         vec3 lamp=mix(vec3(1.,.55,.22),vec3(.66,.81,1.),step(.85,seed));
-        totalEmissiveRadiance+=lamp*mix(.095,win*step(.69,seed),detail)*(1.-osakaDaylight)*mix(1.25,2.7,nw);
+        totalEmissiveRadiance+=lamp*mix(mix(.095,win*step(.69,seed),detail),mix(.012,win*step(.85,seed),detail),nw)*(1.-osakaDaylight)*mix(1.25,2.7,nw);
       }
     `);
   };
