@@ -10,7 +10,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 class InteriorOcclusion extends ShaderPass {
   constructor(camera,quality){
     super({
-      uniforms:{tDiffuse:{value:null},tDepth:{value:null},resolution:{value:new THREE.Vector2(1,1)},inverseProjection:{value:new THREE.Matrix4()},strength:{value:quality.name==='high'?.46:.32}},
+      uniforms:{tDiffuse:{value:null},tDepth:{value:null},resolution:{value:new THREE.Vector2(1,1)},inverseProjection:{value:new THREE.Matrix4()},strength:{value:quality.name==='high'?.58:.42}},
       vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:`uniform sampler2D tDiffuse,tDepth;uniform vec2 resolution;uniform mat4 inverseProjection;uniform float strength;
       varying vec2 vUv;
@@ -56,12 +56,13 @@ export function createRenderPipeline(renderer,scene,camera,quality,light){
 // One cached local reflection probe per occupied floor, only on the high tier.
 // Captures actual architecture, sky and lighting instead of a generic showroom.
 export function createReflectionProbes(renderer,scene,quality){
-  if(quality.name!=='high'||!renderer.extensions.has('EXT_color_buffer_float'))return {select(){},update(){}};
+  if(quality.name!=='high'||!renderer.extensions.has('EXT_color_buffer_float'))return {select(){},update(){},invalidate(){}};
   const fallback=scene.environment,cache=new Map();
-  const target=new THREE.WebGLCubeRenderTarget(128,{type:THREE.HalfFloatType});
+  const target=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType});
   const cube=new THREE.CubeCamera(.12,32000,target),pmrem=new THREE.PMREMGenerator(renderer);
   let level=60,neededAt=performance.now()+120;
   return {
+    invalidate(){for(const entry of cache.values())if(entry.texture!==fallback)entry.dispose?.();cache.clear();scene.environment=fallback;neededAt=performance.now()+650;},
     select(floor){level=floor;scene.environment=cache.get(floor)?.texture||fallback;neededAt=performance.now()+120;},
     update(now){
       if(level===61||cache.has(level)||now<neededAt)return;

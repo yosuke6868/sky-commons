@@ -3,8 +3,8 @@ import * as THREE from 'three';
 // Rendering policy is independent of room state and controls.
 export const QUALITY = Object.freeze({
   low: Object.freeze({pixelRatio:1.15,shadowSize:1024,tiles:19,overview:100,cache:128,leafCount:90,geometry:12,anisotropy:4}),
-  medium: Object.freeze({pixelRatio:1.5,shadowSize:2048,tiles:10,overview:180,cache:256,leafCount:180,geometry:24,anisotropy:8}),
-  high: Object.freeze({pixelRatio:2,shadowSize:4096,tiles:5,overview:300,cache:512,leafCount:320,geometry:32,anisotropy:16})
+  medium: Object.freeze({pixelRatio:1.5,shadowSize:2048,tiles:8,overview:180,cache:224,leafCount:240,geometry:24,anisotropy:8}),
+  high: Object.freeze({pixelRatio:2,shadowSize:4096,tiles:3.5,overview:520,cache:576,leafCount:480,geometry:32,anisotropy:16})
 });
 export function graphicsPolicy({mobile=false,memory=8,cores=8,requested=''}={}) {
   const name=Object.hasOwn(QUALITY,requested)?requested:mobile?'low':memory>=8&&cores>=8?'high':'medium';
@@ -19,7 +19,7 @@ export function configureRenderer(renderer,quality) {
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio||1,quality.pixelRatio));
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=.96;
+  renderer.toneMappingExposure=.91;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
