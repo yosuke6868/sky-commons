@@ -1,0 +1,145 @@
+{
+  "source": "© OpenStreetMap contributors (ODbL), extruded footprints; source heights or estimates",
+  "origin": {
+    "lat": 37.5125,
+    "lon": 127.1025,
+    "height": 524,
+    "ground": 46
+  },
+  "tiles": 300,
+  "verts": 45168,
+  "triangles": 59764,
+  "files": [
+    {
+      "name": "part-00.bin.gz",
+      "bytes": 98704,
+      "tiles": 60
+    },
+    {
+      "name": "part-01.bin.gz",
+      "bytes": 124225,
+      "tiles": 60
+    },
+    {
+      "name": "part-02.bin.gz",
+      "bytes": 66905,
+      "tiles": 60
+    },
+    {
+      "name": "part-03.bin.gz",
+      "bytes": 37199,
+      "tiles": 60
+    },
+    {
+      "name": "part-04.bin.gz",
+      "bytes": 28134,
+      "tiles": 60
+    }
+  ],
+  "buildings": 3994,
+  "rejected": 0,
+  "heightStats": {
+    "height": 1149,
+    "levels": 268,
+    "estimated": 2577,
+    "hostExcluded": 2
+  },
+  "bounds": [
+    {
+      "minlat": "37.4970000",
+      "minlon": "127.0870000",
+      "maxlat": "37.5070000",
+      "maxlon": "127.0970000"
+    },
+    {
+      "minlat": "37.5070000",
+      "minlon": "127.0870000",
+      "maxlat": "37.5170000",
+      "maxlon": "127.0970000"
+    },
+    {
+      "minlat": "37.5170000",
+      "minlon": "127.0870000",
+      "maxlat": "37.5270000",
+      "maxlon": "127.0970000"
+    },
+    {
+      "minlat": "37.5270000",
+      "minlon": "127.0870000",
+      "maxlat": "37.5370000",
+      "maxlon": "127.0970000"
+    },
+    {
+      "minlat": "37.4970000",
+      "minlon": "127.0970000",
+      "maxlat": "37.5070000",
+      "maxlon": "127.1070000"
+    },
+    {
+      "minlat": "37.5070000",
+      "minlon": "127.0970000",
+      "maxlat": "37.5170000",
+      "maxlon": "127.1070000"
+    },
+    {
+      "minlat": "37.5170000",
+      "minlon": "127.0970000",
+      "maxlat": "37.5270000",
+      "maxlon": "127.1070000"
+    },
+    {
+      "minlat": "37.5270000",
+      "minlon": "127.0970000",
+      "maxlat": "37.5370000",
+      "maxlon": "127.1070000"
+    },
+    {
+      "minlat": "37.4970000",
+      "minlon": "127.1070000",
+      "maxlat": "37.5070000",
+      "maxlon": "127.1170000"
+    },
+    {
+      "minlat": "37.5070000",
+      "minlon": "127.1070000",
+      "maxlat": "37.5170000",
+      "maxlon": "127.1170000"
+    },
+    {
+      "minlat": "37.5170000",
+      "minlon": "127.1070000",
+      "maxlat": "37.5270000",
+      "maxlon": "127.1170000"
+    },
+    {
+      "minlat": "37.5270000",
+      "minlon": "127.1070000",
+      "maxlat": "37.5370000",
+      "maxlon": "127.1170000"
+    },
+    {
+      "minlat": "37.4970000",
+      "minlon": "127.1170000",
+      "maxlat": "37.5070000",
+      "maxlon": "127.1270000"
+    },
+    {
+      "minlat": "37.5070000",
+      "minlon": "127.1170000",
+      "maxlat": "37.5170000",
+      "maxlon": "127.1270000"
+    },
+    {
+      "minlat": "37.5170000",
+      "minlon": "127.1170000",
+      "maxlat": "37.5270000",
+      "maxlon": "127.1270000"
+    },
+    {
+      "minlat": "37.5270000",
+      "minlon": "127.1170000",
+      "maxlat": "37.5370000",
+      "maxlon": "127.1270000"
+    }
+  ]
+}

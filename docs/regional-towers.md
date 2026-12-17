@@ -12,3 +12,7 @@ The next tower button cycles only through released maps. The viewing spaces are 
 - Sunshine 60: 60F garden observation space and virtual 59F lounge. Shared Harukas materials; garden islands, foliage, window-side seating.
 - PLATEAU Tokyo 2025 LOD1: 214 meshes (2,303,374 triangles) in six districts; GSI day/night imagery and DEM. Source manifest: `docs/ikebukuro-survey-sources.json`.
 - The host tower is an original silhouette; night lights are estimated.
+
+## Stage 5: Seoul
+- Lotte World Tower: original virtual 117F and 123F observation lounges.
+- OpenStreetMap building footprints, source height tags/levels or estimated height; 3994 buildings in 300 batches. EOxCloudless 2016 10m-class satellite imagery and Terrarium elevation. This is not a PLATEAU survey or current aerial photography. License, extent and reproduction: [seoul-sources.md](seoul-sources.md).
