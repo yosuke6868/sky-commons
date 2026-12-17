@@ -8,3 +8,5 @@
   Cache-Control: no-store
 /style.css
   Cache-Control: no-store
+/beacons.mjs
+  Cache-Control: no-store

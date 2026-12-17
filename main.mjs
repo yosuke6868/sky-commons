@@ -8,13 +8,13 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createOsakaCity} from './city-runtime.mjs';
 import {animatePerson} from './motion.mjs';
 import {createAmbience} from './ambience.mjs';
-import {createBeacons} from './beacons.mjs';
+import {createBeacons} from './beacons.mjs?v=16';
 import {attachLocationSender} from './location-entry.mjs?v=16';
 
 const $=id=>document.getElementById(id);
 const view=$('view'), lift=$('lift'), consent=$('location-consent');
 let renderer, room, floor=60, lastPose=0,snapshot={players:[],count:0};
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(62,1,.06,32000);scene.add(camera);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(62,1,.06,65000);scene.add(camera);
 const params=new URLSearchParams(location.search);
 const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory||4,cores:navigator.hardwareConcurrency||4,requested:params.get('quality')});
 const light=osakaLight(new Date(),params.get('light'));
