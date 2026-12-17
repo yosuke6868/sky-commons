@@ -58,7 +58,7 @@ function materials() {
   return {
     stone: m(stone ? 0xffffff : 0x70787c, .4, .16, stone ? { map: stone } : {}),
     deck: m(wood ? 0xffffff : 0x8e6d53, .67, .02, wood ? { map: wood } : {}),
-    concrete: m(0x444b53, .85), ceiling: m(0x222934, .76),
+    concrete: m(0xb3aaa0, .85), ceiling: m(0x777a7b, .76),
     metal: m(0x42474b, .3, .65), trim: m(0x141b21, .35, .5),
     cream: m(0xb6b3ae, .72), fabric: m(0x806b60, .95),
     leather: m(0x454141, .55), timber: m(0x9d7654, .65),
@@ -233,6 +233,22 @@ export function createWorld(scene) {
         attachBox(root, mat.metal, x, y + wallH / 2, z, .13, wallH, .09);
     }
     if (floor < 61) {
+      // Ceiling soffits, structural pillars, and continuous illuminated circulation.
+      for (const z of [-10.4, 10.4]) {
+        attachBox(root, mat.ceiling, 0, y + 4.56, z, WIDTH - .4, .22, 4.5);
+        for (let x = -12; x <= 12; x += 4) {
+          attachBox(root, mat.trim, x, y + 4.43, z, 3.8, .06, .09);
+          attachBox(root, mat.lamp, x, y + 4.39, z - .6, 2.1, .05, .13);
+        }
+        for (const x of [-14, -5.4, 5.4, 14]) {
+          const columnZ = z > 0 ? 12.22 : -12.22;
+          attachBox(root, mat.concrete, x, y + 2.24, columnZ, .72, 4.48, .72);
+          attachBox(root, mat.metal, x, y + .11, columnZ, .78, .22, .78);
+          solid(floor, x, columnZ, .72, .72);
+        }
+      }
+      for (const x of [-13, 13]) attachBox(root, mat.ceiling, x, y + 4.56, 0, 5.5, .22, 16.3);
+      for (const z of [-6.0,6.0]) attachBox(root, mat.timber, 0, y+.008,z, 30.5,.022,.35);
       // Indirect lighting at outer ceiling perimeter, open atrium in the middle.
       for (const z of [-11.8, 11.8]) attachBox(root, mat.lamp, 0, y + 4.60, z, 30.8, .07, .16);
       for (const x of [-14.7, 14.7]) attachBox(root, mat.lamp, x, y + 4.6, 0, .16, .07, 23.8);
@@ -366,5 +382,5 @@ export function createWorld(scene) {
     if (typeof state.broken === 'boolean') object.mesh.visible = !state.broken;
   }
 
-  return { interactables, colliders, floorHeight, spawn, walkable, update() {}, setItem };
+  return { interactables, colliders, floorHeight, spawn, spawnYaw: -Math.PI/2, spawnPitch: -.15, walkable, update() {}, setItem };
 }

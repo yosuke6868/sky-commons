@@ -20,3 +20,12 @@ test('item updates move, hide broken object and restore it',()=>{
  world.setItem(p.id,{x:4,y:5.85,z:7,yaw:1,broken:true});assert.deepEqual(p.mesh.position.toArray(),[4,5.85,7]);assert.equal(p.floor,59);assert.equal(p.mesh.visible,false);
  world.setItem(p.id,{x:initial.x,y:initial.y,z:initial.z,yaw:0,broken:false});assert.deepEqual(p.mesh.position.toArray(),initial.toArray());assert.equal(p.mesh.visible,true);
 });
+test('entrance looks along the interior, not straight out of the north glass',()=>{
+ const scene=new THREE.Scene(),world=createWorld(scene),p=world.spawn(60);
+ const camera=new THREE.PerspectiveCamera(62,.5,.06,3000);
+ camera.position.set(p.x,p.y+1.64,p.z);camera.rotation.order='YXZ';camera.rotation.set(world.spawnPitch,world.spawnYaw,0);
+ scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+ const r=new THREE.Raycaster();r.setFromCamera(new THREE.Vector2(0,-.7),camera);
+ const root=scene.getObjectByName('commons-architecture');
+ assert.ok(r.intersectObject(root,true).some(hit=>hit.distance<12&&!hit.object.material.transparent));
+});

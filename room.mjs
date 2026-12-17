@@ -30,7 +30,7 @@ export function createRoom({ now = Date.now, makeId = randomUUID, ttlMs = 60000 
   }
   function join() {
     const id = makeId();
-    clients.set(id, { id, seen: now(), pose: { x: 0, y: 10, z: 13, yaw: 0, floor: 60, seated: false } });
+    clients.set(id, { id, seen: now(), pose: { x: -10, y: 10, z: -8.4, yaw: -Math.PI/2, floor: 60, seated: false } });
     publish();
     return id;
   }
