@@ -29,8 +29,10 @@ environment.dispose();pmrem.dispose();
 
 function creditsFor(target,s={loaded:0,ground:0,failed:0}){
   const credits=document.querySelector('.credits'),isOsaka=target.id==='osaka',yokohama=['yokohama','shinyokohama'].includes(target.region);
-  if(credits)credits.firstChild.textContent=(s.failed&&!s.loaded?'3D景観の取得に失敗 · ':!s.loaded?'3D景観を読み込み中 · ':'')+'3D都市モデル：国土交通省 PLATEAU（'+(isOsaka||yokohama?'2024':'2025')+'年度）・';
-  if(credits)credits.lastChild.textContent=isOsaka?'を加工（SKY COMMONS・推定夜景）':'を加工（展望空間・タワー外観は創作、夜景は推定）';
+  const seoul=target.region==='seoul',source=credits?.querySelector('a');
+  if(source){source.href=seoul?'https://www.openstreetmap.org/copyright':'https://maps.gsi.go.jp/development/ichiran.html';source.textContent=seoul?'© OpenStreetMap contributors':'国土地理院タイル'}
+  if(credits)credits.firstChild.textContent=(s.failed&&!s.loaded?'3D景観の取得に失敗 · ':!s.loaded?'3D景観を読み込み中 · ':'')+(seoul?'建物輪郭・推定高さ：':'3D都市モデル：国土交通省 PLATEAU（'+(isOsaka||yokohama?'2024':'2025')+'年度）・');
+  if(credits)credits.lastChild.textContent=seoul?' · EOxCloudless / EOX IT Services GmbH（modified Copernicus Sentinel data 2016, CC BY 4.0）・推定夜景・創作展望室':isOsaka?'を加工（SKY COMMONS・推定夜景）':'を加工（展望空間・タワー外観は創作、夜景は推定）';
   document.documentElement.dataset.cityTiles=String(s.loaded||0);document.documentElement.dataset.terrainTiles=String(s.ground||0);
 }
 function disposeContext(ctx){

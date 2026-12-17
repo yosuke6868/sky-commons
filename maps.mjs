@@ -52,7 +52,11 @@ const sunshine=deckMap({id:'sunshine60',name:'池袋サンシャイン60',region
   {floor:59,label:'59F ラウンジ',y:-4.5,width:42,depth:35,chamfer:3,height:4.1,spawn:[10,9],yaw:-2.10,pitch:-.08},
   {floor:60,label:'60F てんぼうパーク',y:0,width:42,depth:35,chamfer:3,height:4.4,spawn:[10,9],yaw:-2.10,pitch:-.08}
 ]});
-export const MAPS=Object.freeze([osaka,tokyo,azabudai,landmark,prince,sunshine]);
+const lotte=deckMap({id:'lotte-world-tower',name:'ロッテワールドタワー',region:'seoul',profile:'seoul',site:REGION_SITES.seoul,entryFloor:117,decks:[
+  {floor:117,label:'117F SEOUL SKY',y:0,width:30,depth:30,shape:'round',height:4.6,spawn:[6,7],yaw:-2.1,pitch:-.12},
+  {floor:123,label:'123F スカイラウンジ',y:24,width:24,depth:24,shape:'round',height:4.3,spawn:[5,6],yaw:-2.1,pitch:-.12}
+]});
+export const MAPS=Object.freeze([osaka,tokyo,lotte,azabudai,landmark,prince,sunshine]);
 export const DEFAULT_MAP=MAPS[0];
 export const getMap=id=>MAPS.find(m=>m.id===id);
 export const resolveMap=id=>getMap(id)||DEFAULT_MAP;
