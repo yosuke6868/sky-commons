@@ -20,10 +20,26 @@ test('location consent is prompted on entry, with an explicit opt-out and no ini
  assert.match(html,/<dialog open id="location-consent"/);assert.match(html,/<button id="location-decline" autofocus>共有しない/);
  assert.match(html,/<button id="share-location" hidden>共有停止/);
  const entry=await readFile(new URL('./location-entry.mjs',import.meta.url),'utf8');
- assert.ok(html.indexOf('src="location-entry.mjs?v=17"')<html.indexOf('src="main.mjs?v=17"'));
+ assert.ok(html.indexOf('src="location-entry.mjs?v=18"')<html.indexOf('src="main.mjs?v=18"'));
  assert.match(entry,/decide\(true\)/);assert.match(entry,/decide\(false\)/);
  assert.match(entry,/consent.showModal\(\)/);
  assert.ok(!main.includes('watchPosition'));assert.ok(main.includes('attachLocationSender'));
  assert.ok(!html.includes('E：エレベーター'));assert.ok(!main.includes('E：エレベーター'));
  assert.ok(main.includes("'エレベーター'+(desktop.matches?' [E]':''"));
+});
+
+test('no fixed control captions remain while the actual controls and model credits remain',async()=>{
+ const html=await readFile(new URL('./index.html',import.meta.url),'utf8');
+ const main=await readFile(new URL('./main.mjs',import.meta.url),'utf8');
+ const css=await readFile(new URL('./style.css',import.meta.url),'utf8');
+ for(const source of [html,main,css])assert.doesNotMatch(source,/control-hint|WASD：移動|画面クリック：視点操作|Esc：マウス解除/);
+ assert.match(html,/class="credits"/);assert.match(html,/id="stick"/);
+ assert.match(main,/createControls\(renderer.domElement/);
+});
+
+test('entry consent directly requests the stable view pointer lock before location permission',async()=>{
+ const entry=await readFile(new URL('./location-entry.mjs',import.meta.url),'utf8');
+ const main=await readFile(new URL('./main.mjs',import.meta.url),'utf8');
+ assert.ok(entry.indexOf("document.getElementById('view').requestPointerLock")<entry.indexOf('navigator.geolocation.watchPosition'));
+ assert.match(main,/lockTarget:view,autoLookOnEntry:desktop.matches/);
 });

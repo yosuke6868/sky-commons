@@ -10,3 +10,6 @@
   Cache-Control: no-store
 /beacons.mjs
   Cache-Control: no-store
+
+/controls.mjs
+  Cache-Control: no-store

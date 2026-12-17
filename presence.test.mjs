@@ -75,7 +75,7 @@ test('columns are five times the preceding height and the distant tip is within 
 test('player name sprites anchor near the foot of local and distant fivefold columns',()=>{
  const previous=globalThis.document;
  globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({
-  measureText:n=>({width:n.length*24}),strokeText(){},fillText(){}
+  measureText:n=>({width:n.length*24}),strokeText(){},fillText(){},fillRect(){}
  })})};
  try{
   const scene=new THREE.Scene(),beacons=createBeacons(scene);
@@ -84,9 +84,9 @@ test('player name sprites anchor near the foot of local and distant fivefold col
   for(const g of scene.children[0].children){
    const label=g.getObjectByName('beacon player names');
    assert.ok(label?.isSprite);
-   assert.equal(label.position.y,Math.max(10,g.userData.distance*.008));
+   assert.equal(label.position.y,Math.max(18,g.userData.distance*(g.name==='distant direction beacon'?.04:.015)));
    assert.ok(label.position.y+label.scale.y<g.userData.height*.15);
-   assert.equal(label.center.y,0);
+   assert.equal(label.center.y,0);assert.ok(label.center.x<0);assert.equal(label.renderOrder,5);assert.equal(label.material.depthTest,true);
   }
   const g=scene.children[0].children[0],old=g.getObjectByName('beacon player names');
   beacons.update([{...tokyo,names:['player2']}]);

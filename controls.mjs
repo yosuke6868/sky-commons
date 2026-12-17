@@ -1,5 +1,6 @@
-export function createControls(canvas, stick, knob, {onAction,isActive,onLockChange=()=>{}}) {
+export function createControls(canvas, stick, knob, {onAction,isActive,onLockChange=()=>{},lockTarget=canvas,autoLookOnEntry=false}) {
   const keys=new Set();
+  let autoLook=autoLookOnEntry,hadLock=document.pointerLockElement===lockTarget;
   const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
   let yaw=0,pitch=0,axisX=0,axisY=0,lookId=null,stickId=null,lastX=0,lastY=0;
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -10,22 +11,24 @@ export function createControls(canvas, stick, knob, {onAction,isActive,onLockCha
   function endStick(){const id=stickId;stickId=null;axisX=axisY=0;knob.style.transform='';release(stick,id)}
   function reset(){keys.clear();endLook();endStick()}
   function lock(){
-    if(!isActive()||document.pointerLockElement===canvas||!canvas.requestPointerLock)return;
-    try{canvas.requestPointerLock()?.catch?.(()=>{})}catch{}
+    if(!isActive()||document.pointerLockElement===lockTarget||!lockTarget.requestPointerLock)return;
+    try{lockTarget.requestPointerLock()?.catch?.(()=>{})}catch{}
   }
   function unlock(){
-    if(document.pointerLockElement===canvas)document.exitPointerLock?.();
+    if(document.pointerLockElement===lockTarget)document.exitPointerLock?.();
   }
   document.addEventListener('pointerlockchange',()=>{
-    reset();onLockChange(document.pointerLockElement===canvas);
+    reset();const locked=document.pointerLockElement===lockTarget;
+    if(hadLock&&!locked)autoLook=false;hadLock=locked;onLockChange(locked);
     // A lock request can finish just as a modal opens.
     if(!isActive())unlock();
   });
   document.addEventListener('mousemove',e=>{
-    if(document.pointerLockElement===canvas&&isActive())look(e.movementX,e.movementY);
+    if(!isActive())return;
+    if(document.pointerLockElement===lockTarget||(autoLook&&lookId===null&&e.target===canvas))look(e.movementX,e.movementY);
   });
   addEventListener('keydown',e=>{
-    if(e.code==='Escape'&&document.pointerLockElement===canvas){unlock();reset();return}
+    if(e.code==='Escape'){autoLook=false;if(document.pointerLockElement===lockTarget){unlock();reset();return}}
     if(!isActive()||e.ctrlKey||e.metaKey||e.altKey||e.target?.isContentEditable||e.target?.matches?.('input,textarea,select'))return;
     if(e.code==='KeyE'&&!e.repeat){e.preventDefault();onAction();return}
     if(movementKeys.has(e.code)){e.preventDefault();keys.add(e.code)}
@@ -36,13 +39,13 @@ export function createControls(canvas, stick, knob, {onAction,isActive,onLockCha
   // Mouse look is automatic while locked. Touch and denied lock requests
   // retain the drag fallback; Escape unlocks for normal HUD clicks.
   canvas.addEventListener('pointerdown',e=>{
-    if(!isActive()||e.button!==0||lookId!==null||document.pointerLockElement===canvas)return;
+    if(!isActive()||e.button!==0||lookId!==null||document.pointerLockElement===lockTarget)return;
     if(e.pointerType==='mouse')lock();
     lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;
     canvas.classList.add('dragging');capture(canvas,e.pointerId);
   });
   canvas.addEventListener('pointermove',e=>{
-    if(lookId!==e.pointerId||!isActive()||document.pointerLockElement===canvas)return;
+    if(lookId!==e.pointerId||!isActive()||document.pointerLockElement===lockTarget)return;
     if(e.pointerType==='mouse'&&!(e.buttons&1)){endLook();return}
     look(e.clientX-lastX,e.clientY-lastY);lastX=e.clientX;lastY=e.clientY;
   });
