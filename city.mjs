@@ -5,6 +5,9 @@ import {TilesRenderer} from '3d-tiles-renderer/three';
 import {QUALITY,osakaLight} from './graphics.mjs';
 import {earthToLocal,ecef,SITE,tileX,tileY,tileLat,tileLon} from './geo.mjs';
 import {createNorthwestLandmark,LANDMARK} from './northwest-landmark.mjs';
+import {NIGHT_BUILDINGS_GLSL,NIGHT_ATLAS_GLSL,atlasUv} from './night-city.mjs';
+import nightSpecs from './assets/osaka-night-atlas.json';
+import overviewCache from './assets/night-overview/index.json';
 
 const GSI='https://cyberjapandata.gsi.go.jp/xyz';
 const matrix=earthToLocal();
@@ -18,7 +21,7 @@ function patchMaterial(material,light,hasBatch,northwest){
     shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvOsaka=(modelMatrix*vec4(transformed,1.0)).xyz; vOsakaNormal=normalize(mat3(modelMatrix)*normal); vBuilding='+(hasBatch?'_batchid':'0.0')+';');
     shader.uniforms.osakaDaylight={value:light.daylight};
     shader.uniforms.northwest=northwest;
-    shader.fragmentShader='uniform float northwest; uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+shader.fragmentShader;
+    shader.fragmentShader='uniform float northwest; uniform float osakaDaylight; varying vec3 vOsaka; varying vec3 vOsakaNormal; varying float vBuilding;\n'+NIGHT_BUILDINGS_GLSL+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       // The fictional occupied tower replaces only the overlapping upper portion of the surveyed tower.
       if(abs(vOsaka.x)<100.0 && abs(vOsaka.z)<100.0 && vOsaka.y>-65.0) discard;
@@ -65,19 +68,7 @@ function patchMaterial(material,light,hasBatch,northwest){
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.62,.35),w*occupied*(1.-osakaDaylight)*.65);
       }`:''}
     `);
-    if(facade && shader.fragmentShader.includes('#include <emissivemap_fragment>')) shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      if(abs(vOsakaNormal.y)<.42){
-        float b=fract(sin(vBuilding*19.297+7.93)*43758.5453),type=fract(b*7.731);
-        float u=abs(vOsakaNormal.x)>abs(vOsakaNormal.z)?vOsaka.z:vOsaka.x;
-        vec2 coord=vec2(u/mix(2.05,4.6,b),(vOsaka.y+350.)/mix(2.75,4.2,type));
-        vec2 grid=fract(coord);float e=type<.23?.08:.21,t=type<.23?.91:.77;
-        float win=step(e,grid.x)*step(grid.x,1.-e)*step(.24,grid.y)*step(grid.y,t);
-        float seed=fract(sin(dot(floor(coord)+vBuilding,vec2(12.9898,78.233)))*43758.5453);
-        float detail=1.-smoothstep(.15,.65,max(fwidth(coord.x),fwidth(coord.y)));
-        vec3 lamp=mix(vec3(1.,.55,.22),vec3(.66,.81,1.),step(.85,seed));
-        totalEmissiveRadiance+=lamp*mix(mix(.095,win*step(.69,seed),detail),mix(.012,win*step(.85,seed),detail),nw)*(1.-osakaDaylight)*mix(1.25,2.7,nw);
-      }
-    `);
+
   };
   // Atmospheric perspective uses real distance, and fades building and ground to the same horizon.
   const compile=material.onBeforeCompile;
@@ -88,14 +79,18 @@ function patchMaterial(material,light,hasBatch,northwest){
       float sunlight=max(0.,dot(surfaceNormal,normalize(vec3(-.72,.48,.50))));
       vec3 cityDay=diffuseColor.rgb*(.43+.53*sunlight)*vec3(.96,1.,1.04);
       outgoingLight=mix(outgoingLight,cityDay,nw*osakaDaylight);
-      ${material.isMeshStandardMaterial?'outgoingLight=mix(outgoingLight,totalEmissiveRadiance+diffuseColor.rgb*.018,nw*(1.-osakaDaylight));':''}
-      float haze=nw*smoothstep(1000.,11500.,length(cameraPosition-vOsaka))*mix(.28,.86,osakaDaylight);
-      outgoingLight=mix(outgoingLight,mix(vec3(.014,.022,.033),vec3(.31,.40,.48),osakaDaylight),haze);
+      float haze=nw*smoothstep(1000.,11500.,length(cameraPosition-vOsaka))*.86*osakaDaylight;
+      outgoingLight=mix(outgoingLight,vec3(.31,.40,.48),haze);
+      // At night ALL survey meshes, including unlit GLTF, use the same dark
+      // facade / roof and sparse illuminated-window model, on every floor.
+      vec3 night=nightHaze(nightBuildingRadiance(vOsaka,diffuseColor.rgb,vBuilding),vOsaka);
+      outgoingLight=mix(night,outgoingLight,osakaDaylight);
       #include <opaque_fragment>
     `);
   };
-  material.customProgramCacheKey=()=> (facade?'osaka-untextured-nw3':'osaka-textured-nw3')+(hasBatch?'-batch':'');
+  material.customProgramCacheKey=()=> (facade?'osaka-untextured-night4':'osaka-textured-night4')+(hasBatch?'-batch':'');
   if(facade&&material.color){material.color.setHex(0xe2e0da);material.roughness=.83;material.metalness=0;material.envMapIntensity=.26;}
+  if(light.daylight<.01)material.fog=false; // nightHaze supplies an independent atmospheric term.
   material.needsUpdate=true;
 }
 async function image(url){const r=await fetch(url,{mode:'cors',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('image '+r.status);return createImageBitmap(await r.blob())}
@@ -110,8 +105,87 @@ function demTile(x,y,z=13){
   })());
   return demCache.get(key);
 }
-async function groundTile(group,x,y,z,quality,light,northwest){
-  const segments=12,positions=[],uv=[],indices=[],demZ=Math.min(z,13),factor=2**(z-demZ);
+// Locally bundled, geographically aligned night radiance. The broad atlas
+// covers the metro area even before any remote survey/terrain tiles arrive.
+function createNightAtlas(scene,light){
+  const [far,near,detail]=nightSpecs;
+  const reference={z:near.z,x:near.x,y:near.y,side:1};
+  const placeholder=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);
+  placeholder.needsUpdate=true;
+  const rect=spec=>{
+    const [x,y]=atlasUv(spec.x,spec.y,spec.z,reference);
+    const size=spec.side*2**(reference.z-spec.z);
+    return new THREE.Vector4(x,y,1/size,1/size);
+  };
+  const uniforms={
+    nightFar:{value:placeholder},nightNear:{value:placeholder},nightDetail:{value:placeholder},
+    farRect:{value:rect(far)},nearRect:{value:rect(near)},detailRect:{value:rect(detail)},
+    nightFarReady:{value:0},nightNearReady:{value:0},nightDetailReady:{value:0}
+  };
+  const atlas={reference,uniforms,get ready(){return !!uniforms.nightFarReady.value&&!!uniforms.nightNearReady.value&&!!uniforms.nightDetailReady.value}};
+  if(light.night<.01)return atlas;
+  const loader=new THREE.TextureLoader();
+  for(const [spec,key] of [[far,'nightFar'],[near,'nightNear'],[detail,'nightDetail']]){
+    loader.load('/assets/osaka-night-'+spec.z+'.webp',tex=>{
+      tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;
+      tex.anisotropy=4;tex.needsUpdate=true;
+      uniforms[key].value=tex;uniforms[key+'Ready'].value=1;
+    },undefined,()=>{});
+  }
+  // Tessellated ellipsoid surface at 15 m datum below the detailed terrain:
+  // no screen-space panorama and no flat horizon cut or hole on tile failure.
+  const segments=60,pos=[],mercator=[],indices=[];
+  for(let j=0;j<=segments;j++)for(let i=0;i<=segments;i++){
+    const x=far.x+i/segments*far.side,y=far.y+j/segments*far.side;
+    const p=point(x,y,far.z,20);
+    pos.push(p.x,p.y,p.z);mercator.push(...atlasUv(x,y,far.z,reference));
+    if(i<segments&&j<segments){const k=j*(segments+1)+i;indices.push(k,k+segments+1,k+1,k+1,k+segments+1,k+segments+2)}
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geometry.setAttribute('nightMercator',new THREE.Float32BufferAttribute(mercator,2));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const material=new THREE.MeshBasicMaterial({color:new THREE.Color(0x223040).lerp(new THREE.Color(0x72838a),light.daylight),fog:false});
+  installTerrainNight(material,light,{value:0},atlas,1,true);
+  const mesh=new THREE.Mesh(geometry,material);mesh.name='Osaka metro night radiance';scene.add(mesh);
+  return atlas;
+}
+
+function installTerrainNight(material,light,northwest,atlas,gain,fallback=false){
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,atlas.uniforms,{northwest,tileGain:{value:gain},daylight:{value:light.daylight}});
+    shader.vertexShader='attribute vec2 nightMercator; varying vec2 vNightMercator; varying vec3 vTerrain;\n'+shader.vertexShader;
+    shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvTerrain=(modelMatrix*vec4(transformed,1.)).xyz; vNightMercator=nightMercator;');
+    shader.fragmentShader='varying vec3 vTerrain; uniform float northwest,tileGain,daylight;\n'+NIGHT_ATLAS_GLSL+shader.fragmentShader;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float nw=northwest*smoothstep(-90.,160.,-vTerrain.x)*smoothstep(-90.,160.,-vTerrain.z);
+      vec3 day=outgoingLight*mix(1.,tileGain,nw*daylight);
+      float haze=nw*smoothstep(900.,11500.,length(cameraPosition-vTerrain))*.90*daylight;
+      day=mix(day,vec3(.31,.40,.48),haze);
+      vec4 mapped=nightSample();
+      vec3 night=mapped.rgb;
+      ${fallback?'':`
+      // Detailed photo preserves actual roofs and vegetation below the road
+      // radiance field. Aerial-derived light remains available until the atlas loads.
+      vec3 aerial=texture2D(map,vMapUv).rgb;
+      float lum=dot(aerial,vec3(.2126,.7152,.0722));
+      vec3 proxy=aerial*.09+vec3(.008,.010,.014);
+      night=mix(proxy,night,mapped.a);
+      night*=mix(.81,1.18,smoothstep(.012,.29,lum));
+      `}
+      float d=length(cameraPosition-vTerrain);
+      night=mix(night,vec3(.035,.030,.039),smoothstep(2500.,28000.,d)*.72);
+      outgoingLight=mix(night,day,daylight);
+      #include <opaque_fragment>
+    `);
+  };
+  material.customProgramCacheKey=()=>fallback?'night-atlas-fallback4':'osaka-terrain-night4';
+  if(light.daylight<.01)material.fog=false;
+  material.needsUpdate=true;
+}
+
+async function groundTile(group,x,y,z,quality,light,northwest,nightAtlas){
+  const segments=12,positions=[],uv=[],mercator=[],indices=[],demZ=Math.min(z,13),factor=2**(z-demZ);
   const px=Math.floor(x/factor),py=Math.floor(y/factor);
   let photo=await image(`${GSI}/seamlessphoto/${z}/${x}/${y}.jpg`).catch(()=>null),sourceFactor=1;
   if(!photo&&z<=13){sourceFactor=2;photo=await image(`${GSI}/seamlessphoto/${z-1}/${Math.floor(x/2)}/${Math.floor(y/2)}.jpg`).catch(()=>null);}
@@ -125,10 +199,10 @@ async function groundTile(group,x,y,z,quality,light,northwest){
   }
   for(let j=0;j<=segments;j++)for(let i=0;i<=segments;i++){
     const u=i/segments,v=j/segments,p=point(x+u,y+v,z,height(u,v)-1);
-    positions.push(p.x,p.y,p.z);uv.push(((x%sourceFactor)+u)/sourceFactor,1-((y%sourceFactor)+v)/sourceFactor);
+    positions.push(p.x,p.y,p.z);mercator.push(...atlasUv(x+u,y+v,z,nightAtlas.reference));uv.push(((x%sourceFactor)+u)/sourceFactor,1-((y%sourceFactor)+v)/sourceFactor);
     if(i<segments&&j<segments){const k=j*(segments+1)+i;indices.push(k,k+segments+1,k+1,k+1,k+segments+1,k+segments+2)}
   }
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('nightMercator',new THREE.Float32BufferAttribute(mercator,2));geo.setIndex(indices);geo.computeVertexNormals();
   const tex=new THREE.Texture(photo);tex.flipY=false; // ImageBitmap is uploaded with its original top-down orientation.
   // Texture coordinates use GL bottom-up; invert the V coordinate explicitly for ImageBitmap.
   const uvs=geo.attributes.uv;for(let i=0;i<uvs.count;i++)uvs.setY(i,1-uvs.getY(i));
@@ -140,42 +214,15 @@ async function groundTile(group,x,y,z,quality,light,northwest){
   let sum=0;for(let i=0;i<data.length;i+=4)sum+=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;
   const gain=THREE.MathUtils.clamp(.49/Math.max(.15,sum/256),.82,1.18);
   const material=new THREE.MeshBasicMaterial({map:tex,color:new THREE.Color(0x293445).lerp(new THREE.Color(0xe2dfd7),light.daylight)});
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.northwest=northwest;shader.uniforms.tileGain={value:gain};shader.uniforms.daylight={value:light.daylight};
-    shader.vertexShader='varying vec3 vTerrain;\n'+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvTerrain=(modelMatrix*vec4(transformed,1.)).xyz;');
-    shader.fragmentShader='varying vec3 vTerrain;uniform float northwest,tileGain,daylight;\n'+shader.fragmentShader;
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float nw=northwest*smoothstep(-90.,160.,-vTerrain.x)*smoothstep(-90.,160.,-vTerrain.z);
-      // Aerial and facade share a single distance-based aerial perspective.
-      outgoingLight*=mix(1.,tileGain,nw*daylight);
-      // Artistic night proxy based on actual aerial photograph brightness and world-space cells.
-      // It is not a measured night photograph and adds no skyline silhouette.
-      vec3 aerial=texture2D(map,vMapUv).rgb;
-      float lum=dot(aerial,vec3(.2126,.7152,.0722));
-      vec2 cell=vTerrain.xz/13.;
-      float lit=fract(sin(dot(floor(cell),vec2(12.9898,78.233)))*43758.5453);
-      float pin=1.-smoothstep(.10,.37,length(fract(cell)-.5));
-      float pixel=max(fwidth(cell.x),fwidth(cell.y));
-      pin=mix(pin,.15,smoothstep(.35,1.4,pixel));
-      float streets=smoothstep(.09,.38,lum)*step(.64,lit)*pin;
-      vec3 night=outgoingLight*.28+vec3(1.,.62,.28)*streets*.93;
-      outgoingLight=mix(outgoingLight,night,nw*(1.-daylight));
-      float haze=nw*smoothstep(900.,11500.,length(cameraPosition-vTerrain))*mix(.28,.90,daylight);
-      outgoingLight=mix(outgoingLight,mix(vec3(.014,.022,.033),vec3(.31,.40,.48),daylight),haze);
-      // Beyond the aerial coverage, meet the existing fogged backdrop instead of a hard texture edge.
-      float farFade=nw*smoothstep(14500.,20500.,length(vTerrain.xz));
-      outgoingLight=mix(outgoingLight,mix(vec3(.007,.014,.024),vec3(.168,.227,.254),daylight),farFade);
-      #include <opaque_fragment>
-    `);
-  };
-  material.customProgramCacheKey=()=> 'osaka-terrain-nw3';
+  installTerrainNight(material,light,northwest,nightAtlas,gain);
+
   const mesh=new THREE.Mesh(geo,material);mesh.userData.tileId=x+":"+y+":"+z;group.add(mesh);return mesh;
 }
 export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}){
   const northwest={value:0};
   const mobile=quality===QUALITY.low||quality.name==='low';
   const tiles=new TilesRenderer(mobile?'/assets/osaka-mobile-tiles.json':'/assets/osaka-near-tiles.json');tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
+  if(light.night>.5)tiles.registerPlugin({name:'LOCAL_NIGHT_OVERVIEW',preprocessURL(url){return overviewCache[url]?new URL(overviewCache[url],location.origin).href:url}});
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
   // PLATEAU 2024 b3dm uses the legacy CESIUM_RTC extension rather than a feature-table RTC_CENTER.
@@ -184,6 +231,25 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     if(center)result.scene.position.add(new THREE.Vector3(...center));
   }}));
   tiles.manager.addHandler(/\.(gltf|glb)$/i,gltf);
+  const skylineModels=new Map();
+  const districtOf=uri=>String(uri).match(/271(?:03|04|06|07|23|27|28)_[a-z-]+-ku/)?.[0];
+  // The actual coarse outer skyline is independent of slow near-detail traversal.
+  // Only use a district fallback until the main renderer has visible survey
+  // content for that district. Never superimpose coarse and detailed buildings.
+  const skyline=light.night>.5?new TilesRenderer('/assets/night-overview/skyline.json'):null;
+  if(skyline){
+    skyline.group.name='PLATEAU distant skyline fallback';skyline.group.applyMatrix4(matrix);scene.add(skyline.group);
+    skyline.manager.addHandler(/\.(gltf|glb)$/i,gltf);
+    skyline.setCamera(camera);skyline.setResolutionFromRenderer(camera,renderer);
+    skyline.errorTarget=100;skyline.loadAncestors=false;skyline.loadSiblings=true;
+    skyline.addEventListener('load-model',({scene:model,tile,url})=>{
+      const id=districtOf(url)||districtOf(tile?.content?.uri);
+      if(!id)return;
+      model.traverse(o=>{if(o.isMesh)for(const m of [].concat(o.material))if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid,northwest)});
+      skylineModels.set(id,model);
+    });
+    skyline.addEventListener('dispose-model',({scene:model})=>{for(const [id,m] of skylineModels)if(m===model)skylineModels.delete(id)});
+  }
   tiles.setCamera(camera);tiles.setResolutionFromRenderer(camera,renderer);tiles.errorTarget=quality.tiles;
   // The built-in distance-priority path requests selected near ground leaves
   // before high-error, sparse ancestor meshes in distant districts.
@@ -195,7 +261,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     const c=new THREE.PerspectiveCamera(100,1,1,18000);c.rotation.order='YXZ';c.rotation.set(-.40,i*Math.PI/2,0);
     tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);overview.push(c);
   }
-  tiles.downloadQueue.maxJobsPerOrigin=mobile?4:quality.name==='high'?10:6;tiles.parseQueue.maxJobs=mobile?1:quality.name==='high'?3:2;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
+  tiles.downloadQueue.maxJobsPerOrigin=mobile?(light.night>.5?6:4):quality.name==='high'?10:6;tiles.parseQueue.maxJobs=mobile?1:quality.name==='high'?3:2;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
   const nwCamera=new THREE.PerspectiveCamera(104,1,1,18000);
   nwCamera.rotation.order='YXZ';nwCamera.rotation.set(-.40,.75,0);
   let focused=false;
@@ -205,7 +271,10 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     const east=((r[0]+r[2])/2-SITE.lon*Math.PI/180)*6378137*Math.cos(SITE.lat*Math.PI/180);
     const north=((r[1]+r[3])/2-SITE.lat*Math.PI/180)*6378137;
     const radius=Math.hypot(east,north),along=(-east+north)*Math.SQRT1_2,across=Math.abs(east+north)*Math.SQRT1_2;
-    return along>0&&across<along*1.35+400&&radius<10000?2+1/(1+radius/1000):0;
+    if(!(along>0&&across<along*1.35+400&&radius<12000))return 0;
+    const uri=String(tile.content?.uri);
+    const coarse=light.night>.5&&(uri.endsWith('.json')||uri.includes('/assets/night-overview/'));
+    return (coarse?4:2)+1/(1+radius/1000);
   };
   for(const queue of [tiles.downloadQueue,tiles.parseQueue]){
     const original=queue.priorityCallback;
@@ -214,10 +283,11 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   function focus(next){
     if(next===focused)return;focused=next;
     if(next){
-      for(const c of overview)tiles.deleteCamera(c);
+      // Keep coarse all-direction geography while focusing nearby NW detail.
+      for(const c of overview)tiles.setResolution(c,mobile?60:110,mobile?60:110);
       tiles.setCamera(nwCamera);tiles.setResolution(nwCamera,mobile?340:650,mobile?340:650);
-      tiles.errorTarget=mobile?7:Math.min(quality.tiles,4);
-      tiles.errorFalloff=0;
+      tiles.errorTarget=mobile?(light.night>.5?18:7):Math.min(quality.tiles,4);
+      tiles.errorFalloff=mobile?(light.night>.5?18:6):3;
       tiles.loadSiblings=false;
       tiles.lruCache.maxBytesSize=Math.max(quality.cache,mobile?192:quality.cache)*1024**2;
     }else{
@@ -236,6 +306,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   tiles.addEventListener('load-model',({scene:model,tile,url})=>{residentModels.add(tile?.content?.uri??model.uuid);model.userData.sourceTile=url;model.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)patchMaterial(m,light,!!o.geometry?.attributes._batchid,northwest)});loaded++;report()});
   tiles.addEventListener('load-error',()=>{failed++;report()});
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
+  const nightAtlas=createNightAtlas(scene,light);
   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
   // has arrived; avoids coplanar overlap and holes under partial tile failures.
   const jobs=[],baseZ=12,radius=quality.name==='high'?3:2,maximum=mobile?16:quality.name==='high'?18:17;
@@ -262,7 +333,7 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   async function run(){
     while(jobs.length){
       jobs.sort((a,b)=>distance(a.x,a.y,a.z)-distance(b.x,b.y,b.z));const node=jobs.shift();
-      try{node.mesh=await groundTile(terrain,node.x,node.y,node.z,quality,light,northwest);}catch{}
+      try{node.mesh=await groundTile(terrain,node.x,node.y,node.z,quality,light,northwest,nightAtlas);}catch{}
       if(node.mesh){ground++;node.mesh.visible=!node.set;}else groundFailed++;
       if(node.set){
         const set=node.set;set.done++;
@@ -277,5 +348,5 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     }
   }
   for(let i=0;i<(mobile?3:quality.name==='high'?6:4);i++)run();
-  let lastUpdate=-Infinity;return {setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus(northwest.value>.65&&Math.cos(camera.rotation.y-.75)>.18);landmark.visible=northwest.value>.65&&[...visibleModels].some(id=>String(id).includes(LANDMARK.sourceTile))},resize(){tiles.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update()},get stats(){return {loaded,failed,ground,groundFailed,focused,resident:[...residentModels].sort(),visible:[...visibleModels].sort(),landmark:landmark.visible}}};
+  let lastUpdate=-Infinity;return {setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus((northwest.value>.65||floor===61&&light.night>.5)&&Math.cos(camera.rotation.y-.75)>.18);landmark.visible=(northwest.value>.65||floor===61)&&[...visibleModels].some(id=>String(id).includes(LANDMARK.sourceTile))},resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline?.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update();if(skyline){skyline.update();const visibleDistricts=new Set([...visibleModels].map(districtOf));for(const [district,model] of skylineModels)model.visible=!visibleDistricts.has(district)}},get stats(){return {loaded,failed,ground,groundFailed,nightAtlas:nightAtlas.ready,skylineModels:skylineModels.size,skylineShown:[...skylineModels].filter(([,m])=>m.parent&&m.visible).map(([id])=>id),focused,resident:[...residentModels].sort(),visible:[...visibleModels].sort(),landmark:landmark.visible}}};
 }

@@ -180,7 +180,7 @@ function landscape(scene,light) {
   scene.fog = new THREE.FogExp2(new THREE.Color(0x182238).lerp(new THREE.Color(0xc4d2dc),light.daylight), .000047);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(29500, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { low: { value: new THREE.Color(0x202b40).lerp(new THREE.Color(0xd6e0e5),light.daylight) }, high: { value: new THREE.Color(0x071227).lerp(new THREE.Color(0x729dca),light.daylight) }, daylight:{value:light.daylight} },
+    uniforms: { low: { value: new THREE.Color(0x262a3c).lerp(new THREE.Color(0xd6e0e5),light.daylight) }, high: { value: new THREE.Color(0x0b1528).lerp(new THREE.Color(0x729dca),light.daylight) }, daylight:{value:light.daylight} },
     vertexShader: 'varying vec3 direction;void main(){direction=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader: `uniform vec3 low;uniform vec3 high;uniform float daylight;varying vec3 direction;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -188,7 +188,7 @@ function landscape(scene,light) {
       void main(){vec3 d=normalize(direction);float a=smoothstep(-.06,.69,d.y);vec3 c=mix(low,high,a);
       float sun=max(0.,dot(d,normalize(vec3(-.72,.43,.55))));c+=daylight*(vec3(.15,.10,.05)*pow(sun,22.)+vec3(1.5,1.2,.75)*pow(sun,1800.));
       if(d.y>.035){vec2 p=d.xz/(d.y+.16)*3.;float n=noise(p)*.55+noise(p*2.3)*.27+noise(p*5.1)*.12+noise(p*12.7)*.06;
-      float cloud=smoothstep(.55,.77,n)*smoothstep(.035,.24,d.y);c=mix(c,mix(vec3(.05,.07,.12),vec3(.88,.90,.93),daylight),cloud*.76);}
+      float cloud=smoothstep(.55,.77,n)*smoothstep(.035,.24,d.y);c=mix(c,mix(vec3(.077,.067,.089),vec3(.88,.90,.93),daylight),cloud*.76);}
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }`
