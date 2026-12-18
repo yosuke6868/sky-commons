@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import {createResourceScope} from './resource-scope.mjs';
 import {seededRandom,texture} from './world-primitives.mjs';
 
-export function materials(quality,onVisualChange) {
-  const rand = seededRandom(),scope=createResourceScope();
+// All towers use the same seed, sizes and repeat values. The templates are
+// never rendered or mutated; each world owns/disposes its texture wrappers.
+const proceduralTemplates=new WeakMap();
+function paintProceduralTextures(){
+  const rand=seededRandom();
   const stone = texture((ctx,n)=>{
     ctx.fillStyle='#b4afa6';ctx.fillRect(0,0,n,n);
     for(let i=0;i<17000;i++){const v=130+Math.floor(rand()*85);ctx.fillStyle=`rgba(${v},${v-2},${v-5},.17)`;ctx.fillRect(rand()*n,rand()*n,1+rand()*5,1+rand()*3);}
@@ -34,6 +37,21 @@ export function materials(quality,onVisualChange) {
     for(let x=0;x<n;x+=3){ctx.fillStyle='rgba(60,46,31,.10)';ctx.fillRect(x,0,1,n);ctx.fillRect(0,x,n,1);}
     for(let i=0;i<1800;i++){ctx.fillStyle='rgba(80,60,45,.10)';ctx.fillRect(rand()*n,rand()*n,1,2)}
   },256,1);
+  return [stone,marble,wood,carpet,roof,fabric];
+}
+function proceduralTextures(document){
+  if(!document)return [];
+  let templates=proceduralTemplates.get(document);
+  if(!templates){
+    templates=paintProceduralTextures();
+    proceduralTemplates.set(document,templates);
+  }
+  return templates.map(texture=>texture.clone());
+}
+
+export function materials(quality,onVisualChange) {
+  const scope=createResourceScope();
+  const [stone,marble,wood,carpet,roof,fabric]=proceduralTextures(globalThis.document);
   for(const value of [stone,marble,wood,carpet,roof,fabric])scope.own(value);
   const m = (color, roughness = .65, metalness = 0, other = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...other });
@@ -113,4 +131,3 @@ export function materials(quality,onVisualChange) {
   Object.defineProperty(result,'dispose',{value:()=>scope.dispose(),enumerable:false});
   return result;
 }
-
