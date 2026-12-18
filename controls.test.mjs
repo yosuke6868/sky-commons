@@ -38,7 +38,7 @@ test('automatic mouse look, keyboard actions, unlocked drag fallback and touch',
   // remain independent of pointer lock and modal opening restores the cursor.
   canvas.allowLock=true;controls.lock();assert.equal(locked,true);
   const yaw=controls.yaw;
-  fire(doc,'mousemove',{movementX:120,movementY:80});assert.equal(controls.yaw,yaw);time+=121;
+  fire(doc,'mousemove',{movementX:120,movementY:80});assert.equal(controls.yaw,yaw);time+=251;
   fire(doc,'mousemove',{movementX:100,movementY:20});
   assert.ok(Math.abs(controls.yaw-yaw+.3)<1e-9);
   fire(win,'keydown',{code:'KeyE',target:button});assert.equal(actions,2);
@@ -56,12 +56,12 @@ test('entry auto-look works without canvas click and Escape releases it; view-le
  const controls=createControls(canvas,stick,knob,{isActive:()=>active,onAction(){},lockTarget:view,autoLookOnEntry:true,now:()=>time});
  const move={target:canvas,movementX:100,movementY:20};
  fire(doc,'mousemove',move);assert.equal(controls.yaw,0);
- active=true;fire(doc,'mousemove',move);assert.equal(controls.yaw,-.3);
+ active=true;fire(doc,'sky-entry-look');fire(doc,'mousemove',move);assert.equal(controls.yaw,0);time+=251;fire(doc,'mousemove',move);assert.equal(controls.yaw,-.3);
  fire(win,'keydown',{code:'Escape'});fire(doc,'mousemove',move);assert.equal(controls.yaw,-.3);
  // A browser may change pointerLockElement before dispatching pointerlockchange.
  doc.pointerLockElement=view;fire(doc,'mousemove',{target:view,movementX:-153,movementY:-228});assert.equal(controls.yaw,-.3);
  doc.pointerLockElement=null;view.allowLock=true;controls.lock();assert.equal(doc.pointerLockElement,view);
- fire(doc,'mousemove',{target:view,movementX:100,movementY:100});assert.equal(controls.yaw,-.3);time+=121;
+ fire(doc,'mousemove',{target:view,movementX:100,movementY:100});assert.equal(controls.yaw,-.3);time+=251;
  fire(doc,'mousemove',{target:view,movementX:100,movementY:0});assert.equal(controls.yaw,-.6);
  fire(win,'keydown',{code:'Escape'});assert.equal(doc.pointerLockElement,null);
  fire(doc,'mousemove',move);assert.equal(controls.yaw,-.6);

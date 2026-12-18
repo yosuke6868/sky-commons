@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
+import {replaceTowerContext} from './tower-transition.mjs';
 import {createAdaptiveQuality} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
@@ -38,8 +39,8 @@ function creditsFor(target,s={loaded:0,ground:0,failed:0}){
   document.documentElement.dataset.cityTiles=String(s.loaded||0);document.documentElement.dataset.terrainTiles=String(s.ground||0);
 }
 function disposeContext(ctx){
-  if(!ctx)return;ctx.disposed=true;ctx.peers.update([],null,0);ctx.beacons.update([]);
-  ctx.city.dispose?.();ctx.probes.dispose?.();ctx.pipeline.dispose?.();ctx.world.dispose?.();
+  if(!ctx||ctx.disposed)return;ctx.disposed=true;ctx.peers?.update([],null,0);ctx.beacons?.update([]);
+  ctx.city?.dispose?.();ctx.probes?.dispose?.();ctx.pipeline?.dispose?.();ctx.world?.dispose?.();
   // De-duplicate materials, geometry and textures shared inside the scene.
   const geometries=new Set(),materials=new Set(),textures=new Set();
   ctx.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);o.shadow?.map?.dispose()});
@@ -54,6 +55,7 @@ function createContext(target){
   scene.environment=environmentTarget.texture;scene.environmentIntensity=.42+.48*light.daylight;
   const ctx={scene,camera,light,target,disposed:false};
   const onVisualChange=()=>{if(!ctx.disposed&&context===ctx){visualRevision++;renderer.shadowMap.needsUpdate=true}};
+  try{
   const world=target.id==='osaka'?createWorld(scene,{quality,light,onVisualChange}):createTokyoWorld(scene,{map:target,quality,light,onVisualChange});
   ctx.world=world;ctx.player=world.spawn(target.entryFloor).clone();
   const cityFactory=target.id==='osaka'?createOsakaCity:target.region?createRegionalCity:createTokyoCity;
@@ -62,6 +64,7 @@ function createContext(target){
   ctx.probes=createReflectionProbes(renderer,scene,quality,target);ctx.probes.select(target.entryFloor);
   ctx.peers=createPeers(scene,target.floorHeight);ctx.beacons=createBeacons(scene,target.site);
   return ctx;
+  }catch(error){disposeContext(ctx);throw error}
 }
 context=createContext(map);
 const ambience=createAmbience();
@@ -119,11 +122,22 @@ async function switchTower(){
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const target=nextMap(map.id),previous=context;
   try{
-    const prepared=createContext(target);context=prepared;map=target;floor=map.entryFloor;
+    const saved={floor,position:previous.player.clone(),yaw:control.yaw,pitch:control.pitch};
+    const replacement=replaceTowerContext({previous,target,
+      capture:ctx=>({target:ctx.target,...saved}),dispose:disposeContext,create:createContext,
+      restore(ctx,cp){ctx.player.copy(cp.position);ctx.world.lightFloor(cp.floor);ctx.probes.select(cp.floor)}
+    });
+    const prepared=replacement.context;context=prepared;
+    if(replacement.restored){
+      renderMapUI();floor=saved.floor;$('floor').textContent=map.label(floor);control.setView(saved.yaw,saved.pitch);
+      resize();applyResolution(adaptive.ratio);prepared.beacons.update(lastCells);lastLight=-Infinity;visualRevision++;sendPose();
+      console.warn('Tower transition recovered',replacement.error);$('connection').textContent='タワー移動失敗';return;
+    }
+    map=target;floor=map.entryFloor;
     snapshot={players:[],count:0};$('connection').textContent='接続中…';prepared.beacons.update(lastCells);
     lastProbeLight=prepared.light.daylight;lastLight=-Infinity;lastAudio=-Infinity;visualRevision=0;probeRevision=0;
-    renderMapUI();resize();applyResolution(adaptive.ratio);sendPose();disposeContext(previous);
-  }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗'}
+    renderMapUI();resize();applyResolution(adaptive.ratio);sendPose();
+  }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗・再読み込みしてください';if(context.disposed){location.reload();return}}
   finally{switching=false;nextButton.disabled=false;nextButton.textContent='タワー移動';control.reset();if(desktop.matches)control.lock()}
 }
 nextButton.addEventListener('click',switchTower);
