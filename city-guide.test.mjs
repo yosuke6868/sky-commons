@@ -25,7 +25,7 @@ test('both city-guide modules are included in the browser distribution',()=>{
 });
 
 test('all seven towers have city directions calculated from their own site',()=>{
-  const catalogs=MAPS.map(map=>[map(map.site)]);
+  const catalogs=MAPS.map(map=>[map,cityDirections(map.site)]);
   assert.equal(catalogs.length,7);
   const osakaDistances=catalogs.map(([,cities])=>cities.find(city=>city.name==='大阪')?.distanceKm);
   assert.ok(osakaDistances[0]>4&&osakaDistances[0]<6);
