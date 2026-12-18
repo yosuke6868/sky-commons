@@ -13,6 +13,10 @@ const OVERSEAS_CITIES=Object.freeze([
   ['ニューヨーク',40.71,-74.01],['ロンドン',51.51,-.13],['パリ',48.86,2.35],
   ['カイロ',30.04,31.24],['ケープタウン',-33.92,18.42],['サンパウロ',-23.55,-46.63]
 ].map(([name,lat,lon])=>Object.freeze([name,lat,lon,'overseas'])));
+export const KOREAN_CITIES=Object.freeze([
+  ['釜山',35.18,129.08],['大邱',35.87,128.60],['大田',36.35,127.38],['光州',35.16,126.85],['済州（チェジュ）',33.50,126.53]
+].map(([name,lat,lon])=>Object.freeze([name,lat,lon,'korea'])));
+const SEOUL_TOWER_CITIES=Object.freeze([...DOMESTIC_CITIES,...KOREAN_CITIES,...OVERSEAS_CITIES]);
 export const MAJOR_CITIES=Object.freeze([...DOMESTIC_CITIES,...OVERSEAS_CITIES]);
 const RAD=Math.PI/180, R=6371008.8;
 const compassPoints=['北','北東','東','南東','南','南西','西','北西'];
@@ -37,3 +41,16 @@ export function cityDirections(site,cities=MAJOR_CITIES){
   });
 }
 
+
+// Exact tower membership avoids dropping nearby but different cities.
+const LOCAL_CITY_BY_TOWER=new Map([
+  ['osaka','大阪'],
+  ['lotte-world-tower','ソウル'],
+  ['tokyo-tower','東京'],['azabudai','東京'],['sunshine60','東京'],
+  ['landmark-tower','横浜'],['shinyokohama-prince','横浜'],
+]);
+export function towerCityDirections(map){
+  const own=LOCAL_CITY_BY_TOWER.get(map.id);
+  const cities=map.id==='lotte-world-tower'?SEOUL_TOWER_CITIES:MAJOR_CITIES;
+  return cityDirections(map.site,cities.filter(city=>city[0]!==own));
+}

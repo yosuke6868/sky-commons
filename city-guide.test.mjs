@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cityDirections,compassHeading,DOMESTIC_CITIES,MAJOR_CITIES} from './city-guide.mjs';
+import {cityDirections,towerCityDirections,compassHeading,DOMESTIC_CITIES,KOREAN_CITIES,MAJOR_CITIES} from './city-guide.mjs';
 import {DEFAULT_MAP,MAPS} from './maps.mjs';
 import {STATIC_FILES} from './static-files.mjs';
 test('compass follows east +X and north -Z, including wraparound',()=>{
@@ -48,5 +48,34 @@ test('domestic and overseas points carry separate render categories at every tow
     assert.equal(cities.find(city=>city.name==='札幌').region,'domestic');
     assert.equal(cities.find(city=>city.name==='ロンドン').region,'overseas');
     assert.ok(cities.every(c=>c.region==='domestic'||c.region==='overseas'));
+  }
+});
+
+test('each requested home city is omitted only on its own towers',()=>{
+  const omit={
+    osaka:'大阪','tokyo-tower':'東京',azabudai:'東京',sunshine60:'東京',
+    'lotte-world-tower':'ソウル',
+    'landmark-tower':'横浜','shinyokohama-prince':'横浜',
+  };
+  for(const map of MAPS){
+    const all=cityDirections(map.site);
+    const visible=towerCityDirections(map);
+    assert.deepEqual(visible.filter(city=>city.region!=='korea'),all.filter(city=>city.name!==omit[map.id]),map.id);
+    assert.equal(visible.length,map.id==='lotte-world-tower'?31:26,map.id);
+    for(const city of ['大阪','東京','横浜','ソウル'])assert.equal(visible.some(c=>c.name===city),city!==omit[map.id],map.id+': '+city);
+  }
+});
+
+test('the Seoul tower alone presents the five Korean regional markers',()=>{
+  const names=['釜山','大邱','大田','光州','済州（チェジュ）'];
+  assert.deepEqual(KOREAN_CITIES.map(city=>city[0]),names);
+  for(const map of MAPS){
+    const cities=towerCityDirections(map);
+    const local=cities.filter(city=>city.region==='korea');
+    const seoul=map.id==='lotte-world-tower';
+    assert.deepEqual(local.map(city=>city.name),seoul?names:[],map.id);
+    assert.ok(local.every(city=>Number.isFinite(city.bearing)&&city.distanceKm>100&&city.distanceKm<500));
+    assert.equal(cities.find(city=>city.name==='札幌')?.region,'domestic',map.id);
+    assert.equal(cities.find(city=>city.name==='北京')?.region,'overseas',map.id);
   }
 });
