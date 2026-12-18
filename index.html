@@ -26,7 +26,8 @@
     }
     // Scout the first ground layers during the location dialog. The same
     // anonymous image requests are consumed by Three's normal image loader.
-    if(!globalThis.navigator?.connection?.saveData){
+    const skyConnection=globalThis.navigator?.connection;
+    if(!skyConnection?.saveData&&!['slow-2g','2g','3g'].includes(skyConnection?.effectiveType)){
       for(const href of ['/assets/osaka-day-overview-12.webp','/assets/osaka-night-12.webp','/assets/osaka-night-14.webp']){
         const next=document.createElement('link');
         next.rel='preload';next.as='image';next.crossOrigin='anonymous';next.fetchPriority='low';
