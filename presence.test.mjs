@@ -55,10 +55,13 @@ test('Tokyo and remote locations get visible horizon markers at their true beari
 test('beacon labels list same-cell player names, update and disappear with sharing',()=>{
  const scene=new THREE.Scene(),beacons=createBeacons(scene),cell=locationCell(35.68,139.76);
  assert.deepEqual(beaconNames({...cell,names:['player3','bad','player1','player3']}),['player1','player3']);
- beacons.update([{...cell,names:['player1','player2']}]);
- const g=scene.children[0].children[0];assert.deepEqual(g.userData.playerNames,['player1','player2']);
- beacons.update([{...cell,names:['player2']}]);assert.equal(scene.children[0].children[0],g);assert.deepEqual(g.userData.playerNames,['player2']);
- beacons.update([]);assert.equal(scene.children[0].children.length,0);
+ assert.deepEqual(beacons.update([cell]),[],'a local cell without a room alias shows only a pillar');
+ const [mark]=beacons.update([{...cell,names:['player1','player2']}]);
+ assert.deepEqual(mark.names,['player1','player2']);
+ const g=scene.children[0].children[0];assert.equal(g.children.length,2,'no legacy text sprite');
+ const [next]=beacons.update([{...cell,names:['player2']}]);
+ assert.equal(scene.children[0].children[0],g);assert.deepEqual(next.names,['player2']);
+ assert.deepEqual(beacons.update([]),[]);assert.equal(scene.children[0].children.length,0);
 });
 
 test('columns are five times the preceding height and the distant tip is within the extended camera range',()=>{
@@ -72,26 +75,18 @@ test('columns are five times the preceding height and the distant tip is within 
  }
 });
 
-test('player name sprites anchor near the foot of local and distant fivefold columns',()=>{
- const previous=globalThis.document;
- globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({
-  measureText:n=>({width:n.length*24}),strokeText(){},fillText(){},fillRect(){}
- })})};
- try{
-  const scene=new THREE.Scene(),beacons=createBeacons(scene);
-  const tokyo=locationCell(35.68,139.76),osaka=locationCell(34.65,135.51);
-  beacons.update([{...tokyo,names:['player1','player2']},{...osaka,names:['player3']}]);
-  for(const g of scene.children[0].children){
-   const label=g.getObjectByName('beacon player names');
-   assert.ok(label?.isSprite);
-   assert.equal(label.position.y,Math.max(18,g.userData.distance*(g.name==='distant direction beacon'?.04:.015)));
-   assert.ok(label.position.y+label.scale.y<g.userData.height*.15);
-   assert.equal(label.center.y,0);assert.ok(label.center.x<0);assert.equal(label.renderOrder,5);assert.equal(label.material.depthTest,true);
-  }
-  const g=scene.children[0].children[0],old=g.getObjectByName('beacon player names');
-  beacons.update([{...tokyo,names:['player2']}]);
-  assert.notEqual(g.getObjectByName('beacon player names'),old);
-  assert.equal(g.getObjectByName('beacon player names').position.y,old.position.y);
-  beacons.update([]);assert.equal(scene.children[0].children.length,0);
- }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
+test('player overlay anchors near the pillar foot and uses distance to the shared cell',()=>{
+ const scene=new THREE.Scene(),beacons=createBeacons(scene);
+ const cells=[locationCell(35.68,139.76),locationCell(34.65,135.51)];
+ const labels=beacons.update(cells.map((cell,i)=>({...cell,names:['player'+(i+1)]})));
+ assert.equal(labels.length,2);
+ for(const [i,mark] of labels.entries()){
+  const g=scene.children[0].children[i], p=beaconPlacement(cells[i]);
+  assert.equal(mark.distance,p.distance);
+  assert.equal(mark.point.x,g.position.x);assert.equal(mark.point.z,g.position.z);
+  const lift=Math.max(18,g.userData.distance*(p.far?.04:.015));
+  assert.equal(mark.point.y,g.position.y+lift);
+  assert.ok(lift<g.userData.height*.15);
+ }
+ assert.ok(labels[0].distance>390000,'distance is not compressed to the placement radius');
 });
