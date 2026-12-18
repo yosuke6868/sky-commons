@@ -37,3 +37,14 @@ export function cityDirections(site,cities=MAJOR_CITIES){
   });
 }
 
+
+// Exact tower membership avoids dropping nearby but different cities.
+const LOCAL_CITY_BY_TOWER=new Map([
+  ['osaka','大阪'],
+  ['tokyo-tower','東京'],['azabudai','東京'],['sunshine60','東京'],
+  ['landmark-tower','横浜'],['shinyokohama-prince','横浜'],
+]);
+export function towerCityDirections(map){
+  const own=LOCAL_CITY_BY_TOWER.get(map.id);
+  return cityDirections(map.site).filter(city=>city.name!==own);
+}
