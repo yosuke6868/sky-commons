@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
+import {createOpeningReveal} from './osaka-opening.mjs?v=1';
 import {replaceTowerContext} from './tower-transition.mjs';
 import {createAdaptiveQuality} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
 import {createTokyoWorld} from './tokyo-world.mjs';
-import {createControls} from './controls.mjs?v=26';
+import {createControls} from './controls.mjs?v=27';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs';
@@ -20,6 +21,25 @@ import {attachLocationSender} from './location-entry.mjs?v=18';
 
 const $=id=>document.getElementById(id);
 const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('tower-next');
+const sceneStatus=$('scene-loading'),sceneMessage=$('scene-loading-message'),sceneRetry=$('scene-retry');
+const hasOpeningUI=Boolean(sceneStatus&&sceneMessage&&sceneRetry);
+sceneRetry?.addEventListener('click',()=>location.reload());
+function showOpeningError(){
+  document.documentElement.dataset.osakaOpening='error';
+  view.removeAttribute('aria-busy');
+  sceneMessage.textContent='3D描画を開始できません。再読み込みするか、タワーを切り替えてください。';
+  sceneStatus.hidden=false;sceneRetry.hidden=false;
+}
+function hideOpeningStatus(reason){
+  document.documentElement.dataset.osakaOpening=reason;
+  view.removeAttribute('aria-busy');sceneStatus.hidden=true;sceneRetry.hidden=true;
+}
+function showOpeningInitializationError(target){
+  if(target.id!=='osaka'||!hasOpeningUI)return;
+  showOpeningError();
+  const fallback=new URL(location.href);fallback.searchParams.set('map',nextMap(target.id).id);
+  nextButton.hidden=false;nextButton.onclick=()=>location.assign(fallback);
+}
 const params=new URLSearchParams(location.search);
 let storage;try{storage=globalThis.localStorage}catch{}
 let map=initialMap(params,storage),room,floor=map.entryFloor,lastPose=0,snapshot={players:[],count:0},lastCells=[],ownCell=null;
@@ -28,7 +48,7 @@ const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memo
 const adaptive=createAdaptiveQuality({maximum:Math.min(devicePixelRatio||1,quality.pixelRatio),enabled:!['low','medium','high'].includes(params.get('quality'))});
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 document.documentElement.dataset.quality=quality.name;
-try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:quality.name==='high'?'high-performance':'default'});configureRenderer(renderer,quality);view.append(renderer.domElement)}catch(e){$('connection').textContent='3D描画を開始できません';throw e}
+try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:quality.name==='high'?'high-performance':'default'});configureRenderer(renderer,quality);view.append(renderer.domElement)}catch(e){$('connection').textContent='3D描画を開始できません';showOpeningInitializationError(map);throw e}
 const pmrem=new THREE.PMREMGenerator(renderer),environment=new RoomEnvironment(),environmentTarget=pmrem.fromScene(environment,.04);
 environment.dispose();pmrem.dispose();
 
@@ -51,7 +71,7 @@ function disposeContext(ctx){
   for(const g of geometries)g.dispose();
   ctx.scene.clear();renderer.renderLists.dispose();
 }
-function createContext(target){
+function createContext(target,{trackOpening=false}={}){
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(62,1,.06,65000);scene.add(camera);
   const light=osakaLight(new Date(),params.get('light'),target.site);
   scene.environment=environmentTarget.texture;scene.environmentIntensity=.42+.48*light.daylight;
@@ -61,7 +81,7 @@ function createContext(target){
   const world=target.id==='osaka'?createWorld(scene,{quality,light,onVisualChange}):createTokyoWorld(scene,{map:target,quality,light,onVisualChange});
   ctx.world=world;ctx.alignEntry=true;ctx.player=world.spawn(target.entryFloor).clone();
   const cityFactory=target.id==='osaka'?createOsakaCity:target.region?createRegionalCity:createTokyoCity;
-  ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
+  ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,trackOpening,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
   ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
   ctx.probes=createReflectionProbes(renderer,scene,quality,target);ctx.probes.select(target.entryFloor);
   ctx.peers=createPeers(scene,target.floorHeight);ctx.beacons=createBeacons(scene,target.site);
@@ -69,10 +89,24 @@ function createContext(target){
   return ctx;
   }catch(error){disposeContext(ctx);throw error}
 }
-context=createContext(map);
+try{context=createContext(map,{trackOpening:hasOpeningUI&&map.id==='osaka'})}catch(error){showOpeningInitializationError(map);throw error}
+const initialCity=context.city;
+let openingFault=false,openingRecovery=false,hideUntilSwitch=false;
+const opening=initialCity.openingReady&&createOpeningReveal({onReveal(reason){
+  initialCity.endOpeningCapture();adaptive.reset();
+  if(reason==='skipped'&&switching){hideUntilSwitch=true;return}
+  if(reason==='error'||(reason==='fallback'&&renderer.getContext().isContextLost())){
+    openingFault=true;showOpeningError();
+  }else hideOpeningStatus(reason);
+}});
+if(opening){
+  document.documentElement.dataset.osakaOpening='pending';
+  view.setAttribute('aria-busy','true');sceneStatus.hidden=false;
+}
 const ambience=createAmbience();
-const active=()=>!switching&&!lift.open&&!consent.open;
-const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,onManualInput:()=>{context.alignEntry=false},lockTarget:view,autoLookOnEntry:desktop.matches});
+const navigationActive=()=>!switching&&!lift.open&&!consent.open;
+const active=()=>navigationActive()&&!opening?.pending&&!openingFault&&!openingRecovery;
+const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:navigationActive,canInput:active,onAction:interact,onManualInput:()=>{context.alignEntry=false},lockTarget:view,autoLookOnEntry:desktop.matches});
 function resumeLook(dialog){dialog.close();if(desktop.matches)control.lock()}
 const ray=new THREE.Raycaster(),focusPoint=new THREE.Vector2(0,0);
 function openDialog(dialog){control.reset();if(!dialog.open)dialog.showModal();control.unlock()}
@@ -132,8 +166,8 @@ function sendPose(){room?.sendPose(poseState())}
 function applyResolution(ratio){renderer.setPixelRatio(ratio);context.pipeline.setPixelRatio?.(ratio);context.city.resize();document.documentElement.dataset.renderRatio=ratio.toFixed(2)}
 function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
 async function switchTower(){
-  if(!active()||MAPS.length<2)return;
-  switching=true;adaptive.reset();control.reset();nextButton.disabled=true;nextButton.textContent='移動中…';
+  if(!navigationActive()||MAPS.length<2)return;
+  switching=true;opening?.cancel();adaptive.reset();control.reset();nextButton.disabled=true;nextButton.textContent='移動中…';
   // Give the browser one paint for progress, then atomically swap the scene.
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const target=nextMap(map.id),previous=context;
@@ -144,6 +178,7 @@ async function switchTower(){
       restore(ctx,cp){ctx.player.copy(cp.position);ctx.alignEntry=cp.alignEntry;ctx.world.lightFloor(cp.floor);ctx.probes.select(cp.floor)}
     });
     const prepared=replacement.context;context=prepared;
+    openingRecovery=openingFault||hideUntilSwitch;hideUntilSwitch=false;
     if(replacement.restored){
       renderMapUI();floor=saved.floor;$('floor').textContent=map.label(floor);control.setView(saved.yaw,saved.pitch);
       resize();applyResolution(adaptive.ratio);updateBeacons();lastLight=-Infinity;visualRevision++;sendPose();
@@ -153,11 +188,13 @@ async function switchTower(){
     snapshot={players:[],count:0};$('connection').textContent='接続中…';updateBeacons();
     lastProbeLight=prepared.light.daylight;lastLight=-Infinity;lastAudio=-Infinity;visualRevision=0;probeRevision=0;
     renderMapUI();alignEntry();resize();applyResolution(adaptive.ratio);sendPose();
-  }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗・再読み込みしてください';if(context.disposed){location.reload();return}}
+  }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗・再読み込みしてください';if(context.disposed){location.reload();return}
+    if(hideUntilSwitch){openingRecovery=true;hideUntilSwitch=false}
+  }
   finally{switching=false;nextButton.disabled=false;nextButton.textContent='タワー移動';control.reset();if(desktop.matches)control.lock()}
 }
 nextButton.addEventListener('click',switchTower);
-addEventListener('keydown',event=>{if(event.code==='KeyT'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&active()){event.preventDefault();void switchTower()}});
+addEventListener('keydown',event=>{if(event.code==='KeyT'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&navigationActive()){event.preventDefault();void switchTower()}});
 renderMapUI();resize();applyResolution(adaptive.ratio);addEventListener('resize',resize);
 // Same transport and location consent across every scene.
 room=connectRoom({mapId:map.id,onSnapshot:applySnapshot,onStatus(status){
@@ -179,7 +216,7 @@ attachLocationSender(cell=>{
   ownCell=cell;room?.sendLocation(cell);
   updateBeacons();alignEntry();
 });
-addEventListener('pagehide',()=>{ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
+addEventListener('pagehide',()=>{opening?.cancel();ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
 let last=performance.now(), viewWidth=0, viewHeight=0;
 const guideSize=new ResizeObserver(([entry])=>{viewWidth=entry.contentRect.width;viewHeight=entry.contentRect.height});
 guideSize.observe(view);
@@ -197,8 +234,28 @@ function frame(now){
   if(!switching&&now-lastPose>100){lastPose=now;sendPose()}
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
-  if(!switching&&!document.hidden){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
-  probes.update(now);peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();pipeline.render(dt);
+  if(!switching&&!document.hidden&&!opening?.pending){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
+  peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();
+  const renderNow=(!openingFault||openingRecovery)&&
+    (!opening?.pending||opening.shouldDraw(performance.now(),city.openingMayBeReady()));
+  if(renderNow){
+    probes.update(now);
+    if(opening?.pending)city.resetOpeningFrame();
+    try{
+      pipeline.render(dt);
+      if(renderer.info.render.calls>0&&!renderer.getContext().isContextLost()){
+        if(opening?.pending&&opening.afterRender(city.openingReady())){
+          context.cityGuide?.update(camera,control.yaw,now,viewWidth,viewHeight,active());
+        }
+        if(openingRecovery){openingFault=openingRecovery=false;hideOpeningStatus('skipped')}
+      }
+    }catch(error){
+      if(opening?.pending)opening.fail();
+      else if(openingRecovery){openingRecovery=false;showOpeningError()}
+      else throw error;
+      console.warn('Opening scene render failed',error);
+    }
+  }
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);
