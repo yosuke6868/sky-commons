@@ -13,7 +13,7 @@ import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
 import {createAmbience,ambienceExposure} from './ambience.mjs';
-import {createCityGuide} from './city-guide-view.mjs?v=2';
+import {createCityGuide} from './city-guide-view.mjs?v=3';
 import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
 import {beaconPlacement,createBeacons} from './beacons.mjs?v=18';
 import {attachLocationSender} from './location-entry.mjs?v=18';

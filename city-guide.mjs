@@ -1,12 +1,19 @@
 // Central reference points (approximate WGS84). No user location is used.
-export const MAJOR_CITIES=Object.freeze([
-  ['大阪',34.69,135.50],['東京',35.68,139.76],['ソウル',37.57,126.98],['北京',39.90,116.41],
+export const DOMESTIC_CITIES=Object.freeze([
+  ['東京',35.68,139.76],['大阪',34.69,135.50],['札幌',43.06,141.35],
+  ['福岡',33.59,130.40],['那覇',26.21,127.68],['金沢',36.56,136.66],
+  ['名古屋',35.17,136.91],['広島',34.39,132.46],['横浜',35.44,139.64],
+  ['仙台',38.27,140.87]
+].map(([name,lat,lon])=>Object.freeze([name,lat,lon,'domestic'])));
+const OVERSEAS_CITIES=Object.freeze([
+  ['ソウル',37.57,126.98],['北京',39.90,116.41],
   ['上海',31.23,121.47],['台北',25.04,121.57],['香港',22.32,114.17],
   ['シンガポール',1.29,103.85],['ニューデリー',28.61,77.21],['ドバイ',25.20,55.27],
   ['シドニー',-33.87,151.21],['ホノルル',21.31,-157.86],['ロサンゼルス',34.05,-118.24],
   ['ニューヨーク',40.71,-74.01],['ロンドン',51.51,-.13],['パリ',48.86,2.35],
   ['カイロ',30.04,31.24],['ケープタウン',-33.92,18.42],['サンパウロ',-23.55,-46.63]
-].map(Object.freeze));
+].map(([name,lat,lon])=>Object.freeze([name,lat,lon,'overseas'])));
+export const MAJOR_CITIES=Object.freeze([...DOMESTIC_CITIES,...OVERSEAS_CITIES]);
 const RAD=Math.PI/180, R=6371008.8;
 const compassPoints=['北','北東','東','南東','南','南西','西','北西'];
 export const wrapDegrees=value=>((value%360)+360)%360;
@@ -17,7 +24,7 @@ export function compassHeading(yaw){
 }
 export function cityDirections(site,cities=MAJOR_CITIES){
   const origin=site.lat*RAD;
-  return cities.map(([name,lat,lon])=>{
+  return cities.map(([name,lat,lon,region='overseas'])=>{
     const p=lat*RAD,delta=(lon-site.lon)*RAD;
     const east=Math.cos(p)*Math.sin(delta);
     const north=Math.cos(origin)*Math.sin(p)-Math.sin(origin)*Math.cos(p)*Math.cos(delta);
@@ -26,10 +33,7 @@ export function cityDirections(site,cities=MAJOR_CITIES){
     const distanceKm=R*Math.atan2(Math.hypot(east,north),dot)/1000;
     // Indicators sit at the horizon on the correct bearing, not at actual scale.
     const radius=24900;
-    return {name,bearing,distanceKm,x:radius*Math.sin(bearing),z:-radius*Math.cos(bearing),base:-site.height-radius**2/(2*R)};
+    return {name,region,bearing,distanceKm,x:radius*Math.sin(bearing),z:-radius*Math.cos(bearing),base:-site.height-radius**2/(2*R)};
   });
 }
 
-// Nearby host city centers are part of the panorama, not distant waypoints.
-// Use the active tower's coordinates for both the threshold and each bearing.
-export const visibleCityDirections=site=>cityDirections(site).filter(city=>city.distanceKm>=18);
