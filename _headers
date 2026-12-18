@@ -23,6 +23,9 @@
 /network.mjs
   Cache-Control: no-store
 
+/warm-map-assets.mjs
+  Cache-Control: no-store
+
 /world.mjs
   Cache-Control: no-store
 /peers.mjs
