@@ -5,10 +5,10 @@ import {MAPS} from './maps.mjs';
 import {createMapWarmup,firstViewPackets,packetFor} from './warm-map-assets.mjs';
 
 const keys=Object.values(firstViewPackets).flat();
-function harness({fail,allow=()=>true,hold,maxBytes}={}){
+function harness({fail,allow=()=>true,hold,maxBytes,handoffMs}={}){
   const tasks=[],requests=[];
   let resolveHeld;
-  const warm=createMapWarmup({maxBytes,allowed:allow,schedule:task=>tasks.push(task),fetcher:(href,options)=>{
+  const warm=createMapWarmup({maxBytes,handoffMs,allowed:allow,schedule:task=>tasks.push(task),fetcher:(href,options)=>{
     requests.push({href,options});
     const response=()=>new Response(href,{status:href===fail?503:200,headers:{'content-type':'text/plain','content-length':String(href.length)}});
     if(href!==hold)return response();
@@ -58,4 +58,15 @@ test('prefetch respects its byte ceiling',async()=>{
   while(tasks.length)await run();
   assert.equal(requests.length,1);
   assert.equal(await warm.take(keys[1]),null);
+});
+
+test('switching to a deliberately stalled matching asset hands off promptly',async()=>{
+  const {warm,run,requests}=harness({hold:keys[0],handoffMs:10});
+  warm.start();const speculative=run();warm.pause('tokyo');
+  assert.equal(requests[0].options.signal.aborted,false);
+  const start=performance.now();
+  assert.equal(await warm.take(keys[0]),null,'foreground loader should fetch without waiting for speculative timeout');
+  assert.ok(performance.now()-start<1000);
+  assert.equal(requests[0].options.signal.reason,'foreground-takeover');
+  await speculative;
 });
