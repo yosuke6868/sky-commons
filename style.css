@@ -62,3 +62,7 @@
 .city-guide-hint[data-region=domestic]{background:#21142dee;border-color:#d7a2ff9c;color:#edc8ff}
 .city-guide-hint[data-region=korea]{background:#102c25ed;border-color:#87f7cdaa;color:#b5ffe5}
 @media(max-width:540px){.city-guide-hint{top:calc(max(16px,env(safe-area-inset-top)) + 86px)}}
+
+:is(html[data-osaka-opening=pending],html[data-osaka-opening=error]) #view canvas,
+:is(html[data-osaka-opening=pending],html[data-osaka-opening=error]) .touch-controls{visibility:hidden}
+#scene-loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;max-width:calc(100% - 48px);padding:10px 14px;border-radius:8px;background:#14212a;color:#f7f8fa;text-align:center;pointer-events:none}
