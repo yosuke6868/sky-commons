@@ -102,7 +102,8 @@ export function createCityGuide(scene,map,overlay){
       }
       const {half,height}=m;
       if(x<half+4||x>w-half-4){label.hidden=true;continue}
-      const top=[y,y-25,y-50].find(yy=>yy-height>=108&&yy<h-55&&!placed.some(p=>p.top<yy+5&&p.bottom>yy-height-5&&Math.abs(p.x-x)<p.half+half+5));
+      const shifts=isPlayer(m)?[0,-25,25,-50,50,-75,75,-100,100]:[0,-25,-50];
+      const top=shifts.map(dy=>y+dy).find(yy=>yy-height>=108&&yy<h-55&&!placed.some(p=>p.top<yy+5&&p.bottom>yy-height-5&&Math.abs(p.x-x)<p.half+half+5));
       if(top===undefined){label.hidden=true;continue}
       label.style.transform='translate('+Math.round(x)+'px,'+Math.round(top)+'px) translate(-50%,-100%)';
       placed.push({x,top:top-height,bottom:top,half});
