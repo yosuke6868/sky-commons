@@ -277,7 +277,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
 
   // Photograph-derived furniture assets, each loaded once and cloned. The existing
   // furniture root and collision footprint remain unchanged.
-  const visualAssets=new Map(),visualReplacements=[];
+  const visualAssets=new Map(),visualReplacements=[];let closed=false;
   function replaceVisual(group,asset,width,height,depth){
     if(!globalThis.document||quality.name==='low')return;
     visualReplacements.push({group,asset,width,height,depth});
@@ -286,8 +286,17 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     if(!visualReplacements.length)return;
     const loader=new GLTFLoader();
     for(const spec of visualReplacements){
-      if(!visualAssets.has(spec.asset))visualAssets.set(spec.asset,loader.loadAsync('/assets/models/'+spec.asset+'.glb'));
+      if(!visualAssets.has(spec.asset))visualAssets.set(spec.asset,loader.loadAsync('/assets/models/'+spec.asset+'.glb').then(result=>{
+        if(closed){
+          const geometry=new Set(),materials=new Set(),textures=new Set();
+          result.scene.traverse(o=>{if(o.geometry)geometry.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m)});
+          for(const m of materials){for(const t of Object.values(m))if(t?.isTexture)textures.add(t);m.dispose()}
+          for(const t of textures)t.dispose();for(const g of geometry)g.dispose();
+        }
+        return result;
+      }));
       visualAssets.get(spec.asset).then(({scene:model})=>{
+        if(closed)return;
         const visual=model.clone(true),bounds=new THREE.Box3().setFromObject(visual),size=bounds.getSize(new THREE.Vector3());
         if(Math.min(size.x,size.y,size.z)<.001)throw Error('Empty furniture');
         visual.scale.set(spec.width/size.x,spec.height/size.y,spec.depth/size.z);
@@ -296,7 +305,7 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
         visual.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
         // Keep the contact-shadow plane, remove procedural geometry from
         // raycasting instead of hiding it (Raycaster ignores visibility).
-        for(const old of [...spec.group.children])if(old.material!==shadeMat)spec.group.remove(old);
+        for(const old of [...spec.group.children])if(old.material!==shadeMat){spec.group.remove(old);old.traverse(o=>o.geometry?.dispose())}
         spec.group.add(visual);onVisualChange();
       }).catch(e=>console.warn('Furniture fallback',spec.asset,e));
     }
@@ -593,5 +602,5 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     lightFloor(activeFloor);
   }
   updateLight();
-  return { updateLight, interactables, colliders, floorHeight, spawn, spawnYaw: viewForFloor(60).yaw, spawnPitch: viewForFloor(60).pitch, viewForFloor, walkable, lightFloor };
+  return { dispose(){closed=true;mat.dispose();visualAssets.clear()},updateLight, interactables, colliders, floorHeight, spawn, spawnYaw: viewForFloor(60).yaw, spawnPitch: viewForFloor(60).pitch, viewForFloor, walkable, lightFloor };
 }
