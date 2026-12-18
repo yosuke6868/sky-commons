@@ -54,13 +54,14 @@ test('domestic and overseas points carry separate render categories at every tow
 test('each requested home city is omitted only on its own towers',()=>{
   const omit={
     osaka:'大阪','tokyo-tower':'東京',azabudai:'東京',sunshine60:'東京',
+    'lotte-world-tower':'ソウル',
     'landmark-tower':'横浜','shinyokohama-prince':'横浜',
   };
   for(const map of MAPS){
     const all=cityDirections(map.site);
     const visible=towerCityDirections(map);
     assert.deepEqual(visible,all.filter(city=>city.name!==omit[map.id]),map.id);
-    assert.equal(visible.length,omit[map.id]?26:27,map.id);
+    assert.equal(visible.length,26,map.id);
     for(const city of ['大阪','東京','横浜','ソウル'])assert.equal(visible.some(c=>c.name===city),city!==omit[map.id],map.id+': '+city);
   }
 });
