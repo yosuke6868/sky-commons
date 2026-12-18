@@ -16,7 +16,7 @@ import {createAmbience,ambienceExposure} from './ambience.mjs';
 import {createCityGuide} from './city-guide-view.mjs?v=7';
 import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
 import {beaconPlacement,createBeacons} from './beacons.mjs?v=19';
-import {attachLocationSender} from './location-entry.mjs?v=18';
+import {attachLocationSender,isSkyShortcut,labelDesktopShortcut} from './location-entry.mjs?v=18';
 
 const $=id=>document.getElementById(id);
 const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('tower-next');
@@ -94,11 +94,15 @@ function applySnapshot(s){
   lastCells=s.locationCells||[];updateBeacons();
   if(s.mapId&&s.mapId!==map.id)return;snapshot=s;updateConnection(s);
 }
+function labelNextTower(){
+  labelDesktopShortcut(nextButton,desktop,switching?'移動中…':'タワー移動','T');
+  nextButton.title='次：'+nextMap(map.id).name+(desktop.matches?' [T]':'');
+  nextButton.setAttribute('aria-label','タワー移動：'+nextMap(map.id).name);
+}
 function renderMapUI(){
   document.documentElement.dataset.map=map.id;document.title='SKY COMMONS — '+map.name;view.setAttribute('aria-label',map.name+'展望空間');
   $('tower').textContent=map.name;$('floor').textContent=map.label(floor);
-  nextButton.hidden=MAPS.length<2;nextButton.title='次：'+nextMap(map.id).name+(desktop.matches?' [T]':'');
-  nextButton.setAttribute('aria-label','タワー移動：'+nextMap(map.id).name);
+  nextButton.hidden=MAPS.length<2;labelNextTower();
   const buttons=map.id==='osaka'?'':[...map.levels].reverse().map(f=>'<button data-floor="'+f+'">'+map.label(f)+'</button>').join('');
   // Osaka's four historical choices are preserved with their original labels.
   lift.querySelector('.floors').innerHTML=buttons||[...map.levels].reverse().map(f=>'<button data-floor="'+f+'">'+map.label(f)+'</button>').join('');
@@ -133,7 +137,7 @@ function applyResolution(ratio){renderer.setPixelRatio(ratio);context.pipeline.s
 function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
 async function switchTower(){
   if(!active()||MAPS.length<2)return;
-  switching=true;adaptive.reset();control.reset();nextButton.disabled=true;nextButton.textContent='移動中…';
+  switching=true;adaptive.reset();control.reset();nextButton.disabled=true;labelNextTower();
   // Give the browser one paint for progress, then atomically swap the scene.
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const target=nextMap(map.id),previous=context;
@@ -154,10 +158,15 @@ async function switchTower(){
     lastProbeLight=prepared.light.daylight;lastLight=-Infinity;lastAudio=-Infinity;visualRevision=0;probeRevision=0;
     renderMapUI();alignEntry();resize();applyResolution(adaptive.ratio);sendPose();
   }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗・再読み込みしてください';if(context.disposed){location.reload();return}}
-  finally{switching=false;nextButton.disabled=false;nextButton.textContent='タワー移動';control.reset();if(desktop.matches)control.lock()}
+  finally{switching=false;nextButton.disabled=false;labelNextTower();control.reset();if(desktop.matches)control.lock()}
 }
 nextButton.addEventListener('click',switchTower);
-addEventListener('keydown',event=>{if(event.code==='KeyT'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&active()){event.preventDefault();void switchTower()}});
+desktop.addEventListener?.('change',labelNextTower);
+addEventListener('keydown',event=>{
+  if(!desktop.matches||!active()||!isSkyShortcut(event,'KeyT'))return;
+  event.preventDefault();
+  void switchTower();
+});
 renderMapUI();resize();applyResolution(adaptive.ratio);addEventListener('resize',resize);
 // Same transport and location consent across every scene.
 room=connectRoom({mapId:map.id,onSnapshot:applySnapshot,onStatus(status){

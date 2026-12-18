@@ -5,6 +5,20 @@ import {locationCell} from './presence.mjs';
 const consent=document.getElementById('location-consent');
 const share=document.getElementById('share-location');
 const locationStatus=document.getElementById('location-status');
+// Ignore shortcuts when a keyboard event belongs to an editor or system chord.
+export function isSkyShortcut(event,code){
+  if(event.code!==code||event.defaultPrevented||event.repeat||event.isComposing||
+    event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return false;
+  const path=event.composedPath?.()??[event.target];
+  return !path.some(node=>node?.isContentEditable||node?.matches?.('input, textarea, select, [role="textbox"]'));
+}
+export function labelDesktopShortcut(button,desktop,label,key){
+  const show=desktop.matches;
+  button.textContent=label+(show?' ['+key+']':'');
+  if(show)button.setAttribute('aria-keyshortcuts',key);
+  else button.removeAttribute('aria-keyshortcuts');
+}
+const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 let sharing=false,watch=null,epoch=0,decided=false,cell=null,sender=null;
 function status(message=''){
   locationStatus.textContent=message;locationStatus.hidden=!message;
@@ -26,7 +40,7 @@ function decide(allow){
   if(consent.open)consent.close();
   // Use the consent gesture itself, before geolocation can open a browser prompt.
   // The view exists even if the renderer has not finished loading.
-  if(matchMedia('(pointer:fine) and (hover:hover)').matches){
+  if(desktop.matches){
     try{document.getElementById('view').requestPointerLock?.()?.catch?.(()=>{})}catch{}
   }
   if(!allow)return;
@@ -46,7 +60,15 @@ function decide(allow){
 document.getElementById('location-accept').addEventListener('click',()=>decide(true));
 document.getElementById('location-decline').addEventListener('click',()=>decide(false));
 consent.addEventListener('cancel',event=>{event.preventDefault();decide(false)});
+const labelShare=()=>labelDesktopShortcut(share,desktop,'共有停止','G');
+labelShare();
+desktop.addEventListener?.('change',labelShare);
 share.addEventListener('click',()=>stopLocationSharing());
+addEventListener('keydown',event=>{
+  if(!desktop.matches||!sharing||consent.open||!isSkyShortcut(event,'KeyG'))return;
+  event.preventDefault();
+  stopLocationSharing();
+});
 addEventListener('pagehide',()=>stopLocationSharing());
 
 // The markup is already open, making the prompt visible even if main.mjs
