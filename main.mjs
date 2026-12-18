@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
 import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs';
-import {createAdaptiveQuality} from './adaptive-quality.mjs';
+import {createAdaptiveQuality,createFramePacer} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
 import {createTokyoWorld} from './tokyo-world.mjs';
@@ -27,10 +27,12 @@ let storage;try{storage=globalThis.localStorage}catch{}
 let map=initialMap(params,storage),room,floor=map.entryFloor,lastPose=0,snapshot={players:[],count:0},lastCells=[],ownCell=null;
 let switching=false,renderer,context,visualRevision=0,probeRevision=0,lastLight=-Infinity,lastAudio=-Infinity,lastProbeLight=0;
 const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory||4,cores:navigator.hardwareConcurrency||4,requested:params.get('quality')});
-const adaptive=createAdaptiveQuality({maximum:Math.min(devicePixelRatio||1,quality.pixelRatio),enabled:!['low','medium','high'].includes(params.get('quality'))});
+const touch=matchMedia('(pointer:coarse)').matches;
+const adaptive=createAdaptiveQuality({touch,maximum:Math.min(devicePixelRatio||1,quality.pixelRatio),enabled:!['low','medium','high'].includes(params.get('quality'))});
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 document.documentElement.dataset.quality=quality.name;
 try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:quality.name==='high'?'high-performance':'default'});configureRenderer(renderer,quality);view.append(renderer.domElement)}catch(e){$('connection').textContent='3D描画を開始できません';throw e}
+const pacer=touch?createFramePacer(renderer.getContext()):null;
 const pmrem=new THREE.PMREMGenerator(renderer),environment=new RoomEnvironment(),environmentTarget=pmrem.fromScene(environment,.04);
 environment.dispose();pmrem.dispose();
 
@@ -144,7 +146,14 @@ function setFloor(next){
   const v=world.viewForFloor(next);control.setView(v.yaw,v.pitch);sendPose();control.reset();
 }
 function interact(){if(findLift())openDialog(lift)}
-function move(dt){if(active())movePlayer(context.player,context.world.colliders,floor,control.move,control.yaw,dt,map.walkable)}
+function move(dt,elapsed){
+  if(!active())return;
+  const axis=control.move;
+  if(!axis.x&&!axis.z)return;
+  // Keep each collision test within the original 50 ms step.
+  const duration=control.walkTime(dt,elapsed),steps=Math.ceil(duration/.05);
+  for(let i=0;i<steps;i++)movePlayer(context.player,context.world.colliders,floor,axis,control.yaw,duration/steps,map.walkable);
+}
 function poseState(){const {player,world}=context;return {x:player.x,y:world.floorHeight(floor),z:player.z,yaw:control.yaw,floor,mapId:map.id}}
 function sendPose(){if(!switching)room?.sendPose(poseState())}
 function applyResolution(ratio){renderer.setPixelRatio(ratio);context.pipeline.setPixelRatio?.(ratio);context.city.resize();document.documentElement.dataset.renderRatio=ratio.toFixed(2)}
@@ -208,7 +217,7 @@ function switchTower(){
   if(!active()||MAPS.length<2)return;
   trip={origin:map,target:nextMap(map.id),saved:{floor,alignEntry:context.alignEntry,
     position:context.player.clone(),yaw:control.yaw,pitch:control.pitch}};
-  switching=true;adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
+  switching=true;pacer?.clear();adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
   return prepareTrip();
 }
 $('trip-retry').onclick=()=>{if(trip?.phase==='error')void prepareTrip()};
@@ -245,7 +254,7 @@ attachLocationSender(cell=>{
   ownCell=cell;room?.sendLocation(cell);
   updateBeacons();alignEntry();
 });
-addEventListener('pagehide',()=>{trip?.cancelDeadline?.();trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
+addEventListener('pagehide',()=>{trip?.cancelDeadline?.();trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);pacer?.clear();environmentTarget.dispose();renderer.dispose()});
 let warmReady=false;
 let last=performance.now(), viewWidth=0, viewHeight=0;
 const guideSize=new ResizeObserver(([entry])=>{viewWidth=entry.contentRect.width;viewHeight=entry.contentRect.height});
@@ -259,14 +268,17 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 function renderFrame(now){
-  const dt=Math.min((now-last)/1000,.05);last=now;
+  const elapsed=(now-last)/1000,dt=Math.min(elapsed,.05);last=now;
   const {scene,camera,light,world,player,city,pipeline,probes,peers}=context;
+  // Let the stick and DOM respond even if the GPU is still drawing.
+  move(dt,elapsed);
+  if(!trip&&pacer?.busy(now))return;
   if(now-lastLight>5000){
     lastLight=now;refreshOsakaLight(light,new Date(),params.get('light'),map.site);world.updateLight();scene.environmentIntensity=.42+.48*light.daylight;renderer.shadowMap.needsUpdate=true;
     if(Math.abs(light.daylight-lastProbeLight)>.025){lastProbeLight=light.daylight;visualRevision++}
   }
   if(now-lastAudio>200){lastAudio=now;const deck=map.deck?.(floor);const roof=map.isRoof(floor);ambience.update(roof?61:60,light.daylight,now/1000,ambienceExposure({roof,x:player.x,z:player.z,width:deck?.width??map.width,depth:deck?.depth??map.depth,round:deck?.shape==='round'}))}
-  move(dt);player.y=world.floorHeight(floor);
+  player.y=world.floorHeight(floor);
   camera.position.set(player.x,player.y+1.64,player.z);camera.rotation.order='YXZ';camera.rotation.set(control.pitch,control.yaw,0);camera.updateMatrixWorld();
   context.cityGuide?.update(camera,control.yaw,now,viewWidth,viewHeight,active());
   if(!switching&&now-lastPose>100){lastPose=now;sendPose()}
@@ -280,6 +292,7 @@ function renderFrame(now){
   if(arrival&&!arrival.shouldRender(now))return setProgress(arrival.phase);
   arrival?.begin();
   pipeline.render(dt);
+  if(!trip)pacer?.submitted(now);
   if(arrival){
     const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0,performance.now(),visualRevision);
     if(result==='error')failTrip('initial assets');

@@ -66,3 +66,23 @@ test('entry auto-look works without canvas click and Escape releases it; view-le
  fire(win,'keydown',{code:'Escape'});assert.equal(doc.pointerLockElement,null);
  fire(doc,'mousemove',move);assert.equal(controls.yaw,-.6);
 });
+
+test('stick time excludes pre-contact stalls, is bounded and resets on release',()=>{
+ const win=new Target(),doc=new Target(),canvas=new Target(),stick=new Target(),knob=new Target();
+ globalThis.addEventListener=win.addEventListener.bind(win);globalThis.document=doc;
+ let t=2000;
+ const c=createControls(canvas,stick,knob,{isActive:()=>true,onAction(){},now:()=>t});
+ const finger={pointerType:'touch',button:0,pointerId:4,clientX:50,clientY:50};
+ fire(stick,'pointerdown',finger);
+ t+=600;
+ fire(stick,'pointermove',{...finger,clientY:10});
+ t+=10;assert.equal(c.walkTime(.05,.7),.01);
+ t+=100;assert.equal(c.walkTime(.05,.10),.10);
+ t+=1200;assert.equal(c.walkTime(.05,1.2),.15);
+ fire(stick,'pointerup',finger);
+ assert.equal(c.move.z,0);
+ assert.equal(c.walkTime(.05,.1),.05);
+ fire(stick,'pointerdown',{...finger,clientY:10});
+ assert.equal(c.walkTime(.05,.1),0);
+ c.reset();assert.equal(c.move.z,0);
+});
