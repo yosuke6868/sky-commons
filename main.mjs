@@ -70,7 +70,8 @@ function createContext(target){
   // image. A stalled imagery host must not hold up a usable local view.
   const detailDeadline=performance.now()+2000;
   ctx.arrival=(switching||entering)?createArrival(camera,{
-    osaka:target.id==='osaka',
+    osaka:target.id==='osaka',region:target.region,
+    nearPending:()=>ctx.city?.nearPending,
     needsDetail:()=>target.id==='osaka'&&light.daylight>=.5&&performance.now()<detailDeadline
   }):null;
   if(ctx.arrival)scene.traverse(mesh=>{
@@ -317,12 +318,15 @@ function renderFrame(now){
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
   if(!switching&&!document.hidden){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
-  if(!trip)probes.update(now);
+  if(!trip&&!entering)probes.update(now);
   peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();
   const arrival=trip||entering?context.arrival:null;
   if(entering&&arrival.failed)return failEntry();
   if(arrival?.failed)return failTrip('initial assets');
   if(arrival&&!arrival.shouldRender(now))return setProgress(arrival.phase);
+  // Render all confirmation frames with the local room reflection.
+  // A material change invalidates the probe and restarts stability.
+  if(arrival&&(map.id==='osaka'||map.region==='seoul')&&!arrival.pending)probes.update(now,true);
   arrival?.begin();
   pipeline.render(dt);
   if(!trip)pacer?.submitted(now);

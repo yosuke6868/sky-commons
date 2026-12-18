@@ -66,14 +66,15 @@ export function createReflectionProbes(renderer,scene,quality,world=null){
     dispose(){for(const entry of cache.values())if(entry.texture!==fallback)entry.dispose?.();cache.clear();target.dispose();pmrem.dispose()},
     invalidate(){for(const entry of cache.values())if(entry.texture!==fallback)entry.dispose?.();cache.clear();scene.environment=fallback;neededAt=performance.now()+650;},
     select(floor){level=floor;scene.environment=cache.get(floor)?.texture||fallback;neededAt=performance.now()+120;},
-    update(now){
-      if((world?world.isRoof(level):level===61)||cache.has(level)||now<neededAt)return;
+    update(now,prepare=false){
+      if((world?world.isRoof(level):level===61)||cache.has(level)||(!prepare&&now<neededAt))return;
       const hidden=scene.children.filter(o=>o.name.startsWith('PLATEAU ')||o.name.startsWith('GSI ')||o.name.startsWith('Regional ')||o.name==='Osaka metro night radiance');
       const visibility=hidden.map(o=>o.visible),shadows=renderer.shadowMap.enabled;
       try{
         hidden.forEach(o=>o.visible=false);renderer.shadowMap.enabled=false;scene.environment=fallback;
         const p=world?.spawnPose(level);cube.position.set(p?.x??-10,(p?.y??floorHeight(level))+2.15,p?.z??-8.2);cube.update(renderer,scene);
         const probe=pmrem.fromCubemap(target.texture);cache.set(level,probe);scene.environment=probe.texture;
+        return true;
       }catch(error){console.warn('Local reflection probe unavailable',error);cache.set(level,{texture:fallback});scene.environment=fallback;}
       finally{hidden.forEach((o,i)=>o.visible=visibility[i]);renderer.shadowMap.enabled=shadows;renderer.shadowMap.needsUpdate=true;}
     }
