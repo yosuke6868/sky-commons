@@ -35,3 +35,14 @@
 
 /tower-transition.mjs
   Cache-Control: no-store
+
+/resource-scope.mjs
+  Cache-Control: no-store
+/world-materials.mjs
+  Cache-Control: no-store
+/graphics.mjs
+  Cache-Control: no-store
+/motion.mjs
+  Cache-Control: no-store
+/ambience.mjs
+  Cache-Control: no-store

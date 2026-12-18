@@ -281,5 +281,5 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
   }
   const spawn=floor=>{const p=map.spawnPose(floor);return new THREE.Vector3(p.x,p.y,p.z)};
   lightFloor(map.entryFloor);updateLight();
-  return {spawn,spawnYaw:map.viewForFloor(map.entryFloor).yaw,spawnPitch:map.viewForFloor(map.entryFloor).pitch,viewForFloor:map.viewForFloor,floorHeight:map.floorHeight,walkable:map.walkable,lightFloor,updateLight,colliders,interactables};
+  return {dispose(){mat.dispose()},spawn,spawnYaw:map.viewForFloor(map.entryFloor).yaw,spawnPitch:map.viewForFloor(map.entryFloor).pitch,viewForFloor:map.viewForFloor,floorHeight:map.floorHeight,walkable:map.walkable,lightFloor,updateLight,colliders,interactables};
 }

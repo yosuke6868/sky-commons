@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import {createResourceScope} from './resource-scope.mjs';
 import {seededRandom,texture} from './world-primitives.mjs';
 
 export function materials(quality,onVisualChange) {
-  const rand = seededRandom();
+  const rand = seededRandom(),scope=createResourceScope();
   const stone = texture((ctx,n)=>{
     ctx.fillStyle='#b4afa6';ctx.fillRect(0,0,n,n);
     for(let i=0;i<17000;i++){const v=130+Math.floor(rand()*85);ctx.fillStyle=`rgba(${v},${v-2},${v-5},.17)`;ctx.fillRect(rand()*n,rand()*n,1+rand()*5,1+rand()*3);}
@@ -33,6 +34,7 @@ export function materials(quality,onVisualChange) {
     for(let x=0;x<n;x+=3){ctx.fillStyle='rgba(60,46,31,.10)';ctx.fillRect(x,0,1,n);ctx.fillRect(0,x,n,1);}
     for(let i=0;i<1800;i++){ctx.fillStyle='rgba(80,60,45,.10)';ctx.fillRect(rand()*n,rand()*n,1,2)}
   },256,1);
+  for(const value of [stone,marble,wood,carpet,roof,fabric])scope.own(value);
   const m = (color, roughness = .65, metalness = 0, other = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...other });
   const result = {
@@ -84,11 +86,13 @@ export function materials(quality,onVisualChange) {
     const apply=(material,key,tint,scale=1)=>{
       if(!cache.has(key)){
         cache.set(key,Promise.all(['color','normal','roughness'].map(kind=>loader.loadAsync('/assets/pbr/'+key+'-'+kind+'.webp').then(t=>{
+          scope.own(t);
           t.colorSpace=kind==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;
           t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=quality.anisotropy;t.name=key+'-'+kind;return t;
         }))));
       }
       cache.get(key).then(([color,normal,roughness])=>{
+        if(scope.closed)return;
         material.map=color;material.normalMap=normal;material.roughnessMap=roughness;
         material.bumpMap=null;material.normalScale.set(scale,scale);material.color.setHex(tint);
         material.needsUpdate=true;onVisualChange();
@@ -106,6 +110,7 @@ export function materials(quality,onVisualChange) {
   }
   result.marble.roughness=.34;result.marble.envMapIntensity=1.4;
   result.bronze.envMapIntensity=1.3;
+  Object.defineProperty(result,'dispose',{value:()=>scope.dispose(),enumerable:false});
   return result;
 }
 
