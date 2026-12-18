@@ -170,7 +170,7 @@ function createDayOverview(scene){
   new THREE.TextureLoader().load('/assets/osaka-day-overview-12.webp',tex=>{
     if(disposed){tex.dispose();return}tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;mat.map=tex;mat.needsUpdate=true;ready=true;
   },undefined,()=>{});
-  return {update(light){mesh.visible=ready&&light.daylight>=.5},get ready(){return ready},dispose(){disposed=true;mat.map?.dispose();mat.dispose();geo.dispose();mesh.removeFromParent()}};
+  return {mesh,update(light){mesh.visible=ready&&light.daylight>=.5},get ready(){return ready},dispose(){disposed=true;mat.map?.dispose();mat.dispose();geo.dispose();mesh.removeFromParent()}};
 }
 
 function installTerrainNight(material,light,northwest,atlas,gain,fallback=false){
@@ -242,7 +242,7 @@ async function groundTile(group,x,y,z,quality,light,northwest,nightAtlas,demCach
 
   const mesh=new THREE.Mesh(geo,material);mesh.userData.tileId=x+":"+y+":"+z;group.add(mesh);return mesh;
 }
-export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}){
+export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}){
   let disposed=false;
   const controller=new AbortController(),demCache=new Map();
   const northwest={value:0};
@@ -338,10 +338,27 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   tiles.addEventListener('dispose-model',e=>{const id=e.tile?.content?.uri??e.scene?.uuid;residentModels.delete(id);visibleModels.delete(id)});
   let loaded=0,failed=0,ground=0,groundFailed=0;
   const report=()=>{if(!disposed)onStatus({loaded:loaded+skylineModels.size,failed,ground,groundFailed})};
-  tiles.addEventListener('load-model',({scene:model,tile,url})=>{residentModels.add(tile?.content?.uri??model.uuid);model.userData.sourceTile=url;prepareModel(model);loaded++;report()});
+  tiles.addEventListener('load-model',({scene:model,tile,url})=>{
+    residentModels.add(tile?.content?.uri??model.uuid);
+    // Exclude distant skyline and only count survey leaves near the deck.
+    const r=tile?.boundingVolume?.region;
+    if(arrival&&r){
+      const dx=((r[0]+r[2])/2-SITE.lon*Math.PI/180)*6378137*Math.cos(SITE.lat*Math.PI/180);
+      const dz=((r[1]+r[3])/2-SITE.lat*Math.PI/180)*6378137;
+      if(Math.hypot(dx,dz)<1500)model.traverse(o=>{
+        if(o.isMesh)arrival.watch(o,'buildings',undefined,model);
+      });
+    }
+    model.userData.sourceTile=url;prepareModel(model);loaded++;report()});
   tiles.addEventListener('load-error',()=>{failed++;report()});
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
   const nightAtlas=createNightAtlas(scene,light),dayOverview=createDayOverview(scene);
+  // The travel overlay can skip initial GPU draws. Tile selection still needs
+  // the ECEF-to-local transform before its very first update.
+  tiles.group.updateMatrixWorld(true);
+  skyline.group.updateMatrixWorld(true);
+  arrival?.watch(dayOverview.mesh,'ground',()=>light.daylight>=.5&&dayOverview.ready);
+  arrival?.watch(nightAtlas.mesh,'ground',()=>light.daylight<.5&&!!nightAtlas.uniforms.nightNearReady.value);
   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
   // has arrived; avoids coplanar overlap and holes under partial tile failures.
   const jobs=[],baseZ=12,radius=quality.name==='high'?3:2,maximum=mobile?16:quality.name==='high'?18:17;
