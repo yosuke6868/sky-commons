@@ -12,7 +12,7 @@ import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime
 import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
-import {createAmbience} from './ambience.mjs';
+import {createAmbience,ambienceExposure} from './ambience.mjs';
 import {createBeacons} from './beacons.mjs?v=18';
 import {attachLocationSender} from './location-entry.mjs?v=18';
 
@@ -169,7 +169,7 @@ function frame(now){
     lastLight=now;refreshOsakaLight(light,new Date(),params.get('light'),map.site);world.updateLight();scene.environmentIntensity=.42+.48*light.daylight;renderer.shadowMap.needsUpdate=true;
     if(Math.abs(light.daylight-lastProbeLight)>.025){lastProbeLight=light.daylight;visualRevision++}
   }
-  if(now-lastAudio>200){lastAudio=now;ambience.update(map.isRoof(floor)?61:60,light.daylight,now/1000)}
+  if(now-lastAudio>200){lastAudio=now;const deck=map.deck?.(floor);const roof=map.isRoof(floor);ambience.update(roof?61:60,light.daylight,now/1000,ambienceExposure({roof,x:player.x,z:player.z,width:deck?.width??map.width,depth:deck?.depth??map.depth,round:deck?.shape==='round'}))}
   move(dt);player.y=world.floorHeight(floor);
   camera.position.set(player.x,player.y+1.64,player.z);camera.rotation.order='YXZ';camera.rotation.set(control.pitch,control.yaw,0);camera.updateMatrixWorld();
   if(!switching&&now-lastPose>100){lastPose=now;sendPose()}
