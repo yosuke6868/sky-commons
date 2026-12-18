@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import {cityDirections,compassHeading} from './city-guide.mjs';
+import {visibleCityDirections,compassHeading} from './city-guide.mjs?v=2';
 
 export function createCityGuide(scene,site,overlay){
-  const targets=cityDirections(site);
+  const targets=visibleCityDirections(site);
   const geometry=new THREE.CylinderGeometry(1,1,1,8,1,true);
   const material=(color,opacity)=>new THREE.MeshBasicMaterial({
     color,opacity,transparent:true,depthWrite:false,toneMapped:false,fog:false

@@ -1,6 +1,6 @@
 // Central reference points (approximate WGS84). No user location is used.
 export const MAJOR_CITIES=Object.freeze([
-  ['東京',35.68,139.76],['ソウル',37.57,126.98],['北京',39.90,116.41],
+  ['大阪',34.69,135.50],['東京',35.68,139.76],['ソウル',37.57,126.98],['北京',39.90,116.41],
   ['上海',31.23,121.47],['台北',25.04,121.57],['香港',22.32,114.17],
   ['シンガポール',1.29,103.85],['ニューデリー',28.61,77.21],['ドバイ',25.20,55.27],
   ['シドニー',-33.87,151.21],['ホノルル',21.31,-157.86],['ロサンゼルス',34.05,-118.24],
@@ -29,3 +29,7 @@ export function cityDirections(site,cities=MAJOR_CITIES){
     return {name,bearing,distanceKm,x:radius*Math.sin(bearing),z:-radius*Math.cos(bearing),base:-site.height-radius**2/(2*R)};
   });
 }
+
+// Nearby host city centers are part of the panorama, not distant waypoints.
+// Use the active tower's coordinates for both the threshold and each bearing.
+export const visibleCityDirections=site=>cityDirections(site).filter(city=>city.distanceKm>=18);

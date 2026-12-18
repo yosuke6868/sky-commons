@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cityDirections,compassHeading,MAJOR_CITIES} from './city-guide.mjs';
-import {DEFAULT_MAP} from './maps.mjs';
+import {cityDirections,compassHeading,MAJOR_CITIES,visibleCityDirections} from './city-guide.mjs';
+import {DEFAULT_MAP,MAPS} from './maps.mjs';
 import {STATIC_FILES} from './static-files.mjs';
 test('compass follows east +X and north -Z, including wraparound',()=>{
   const expected=['北','北東','東','南東','南','南西','西','北西'];
@@ -10,7 +10,7 @@ test('compass follows east +X and north -Z, including wraparound',()=>{
 });
 test('Osaka city beacons use initial shortest-route bearing and geographic distance',()=>{
   const cities=cityDirections(DEFAULT_MAP.site),byName=Object.fromEntries(cities.map(c=>[c.name,c]));
-  assert.equal(cities.length,18);
+  assert.equal(cities.length,19);
   assert.equal(new Set(MAJOR_CITIES.map(c=>c[0])).size,cities.length);
   assert.ok(byName.東京.x>0&&byName.東京.z<0&&byName.東京.distanceKm>390&&byName.東京.distanceKm<430);
   assert.ok(byName.ソウル.x<0&&byName.ソウル.z<0);
@@ -22,4 +22,21 @@ test('Osaka city beacons use initial shortest-route bearing and geographic dista
 test('both city-guide modules are included in the browser distribution',()=>{
   assert.ok(STATIC_FILES.includes('city-guide.mjs'));
   assert.ok(STATIC_FILES.includes('city-guide-view.mjs'));
+});
+
+test('all seven towers have city directions calculated from their own site',()=>{
+  const catalogs=MAPS.map(map=>[map,visibleCityDirections(map.site)]);
+  assert.equal(catalogs.length,7);
+  const osakaDistances=catalogs.map(([,cities])=>cities.find(city=>city.name==='大阪')?.distanceKm);
+  assert.equal(osakaDistances[0],undefined);
+  assert.ok(osakaDistances.slice(1).every(distance=>distance>380));
+  assert.equal(new Set(osakaDistances.slice(1)).size,6);
+  for(const [map,cities] of catalogs){
+    assert.ok(cities.length>=18,map.name);
+    assert.ok(cities.every(city=>Number.isFinite(city.bearing)&&city.distanceKm>=18),map.name);
+  }
+  const catalogue=id=>catalogs.find(([m])=>m.id===id)[1];
+  assert.ok(!catalogue('tokyo-tower').some(city=>city.name==='東京'));
+  assert.ok(!catalogue('lotte-world-tower').some(city=>city.name==='ソウル'));
+  assert.ok(catalogue('landmark-tower').some(city=>city.name==='東京'));
 });
