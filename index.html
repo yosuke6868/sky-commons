@@ -17,7 +17,10 @@
     // These same-origin bytes are used by the normal skyline/DRACO loaders.
     // Keep the first scene's scripts ahead of these speculative requests.
     const decoder='/vendor/three/examples/jsm/libs/draco/gltf/';
-    const skyline=['/assets/night-overview/skyline.json','/assets/night-overview/27128_chuo-ku.b3dm'];
+    const quality=new URLSearchParams(location.search).get('quality');
+    const mobile=quality==='low'||(!['medium','high'].includes(quality)&&globalThis.matchMedia?.('(pointer:coarse)').matches);
+    const survey=mobile?'/assets/osaka-mobile-tiles.json':'/assets/osaka-near-tiles.json';
+    const skyline=[survey,'/assets/night-overview/skyline.json','/assets/night-overview/27128_chuo-ku.b3dm'];
     const draco=typeof WebAssembly==='object'?['draco_wasm_wrapper.js','draco_decoder.wasm']:['draco_decoder.js'];
     for(const href of [...skyline,...draco.map(name=>decoder+name)]){
       const next=document.createElement('link');
@@ -28,7 +31,7 @@
     // anonymous image requests are consumed by Three's normal image loader.
     const skyConnection=globalThis.navigator?.connection;
     if(!skyConnection?.saveData&&!['slow-2g','2g','3g'].includes(skyConnection?.effectiveType)){
-      for(const href of ['/assets/osaka-day-overview-12.webp','/assets/osaka-night-12.webp','/assets/osaka-night-14.webp']){
+      for(const href of ['/assets/osaka-day-overview-12.webp','/assets/osaka-night-12.webp','/assets/osaka-night-14.webp','/assets/osaka-night-16.webp']){
         const next=document.createElement('link');
         next.rel='preload';next.as='image';next.crossOrigin='anonymous';next.fetchPriority='low';
         next.href=href;document.head.append(next);
@@ -37,14 +40,14 @@
   }
 </script>
 <script type="module" src="location-entry.mjs?v=19"></script>
-<script type="module" src="main.mjs?v=40"></script>
+<script type="module" src="main.mjs?v=41"></script>
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>
 <section id="trip" hidden aria-labelledby="trip-route">
   <div>
-    <p id="trip-mode"></p>
-    <h2 id="trip-route"></h2>
+    <p id="trip-mode">SKY COMMONS</p>
+    <h2 id="trip-route">展望室へ</h2>
     <svg viewBox="0 0 720 240" aria-hidden="true" fill="none">
       <defs>
         <linearGradient id="alloy" x2="0" y2="1">
@@ -122,8 +125,8 @@
         </g>
       </g>
     </svg>
-    <p id="trip-status" role="status" aria-live="polite"></p>
-    <div id="trip-actions" hidden><button id="trip-retry">再試行</button> <button id="trip-back">出発地に戻る</button></div>
+    <p id="trip-status" role="status" aria-live="polite">景観を準備中</p>
+    <div id="trip-actions" hidden><button id="trip-retry">再試行</button> <button id="trip-back" hidden>出発地に戻る</button></div>
   </div>
 </section>
 <div class="hud"><div class="status"><span id="connection" role="status">接続中…</span><span id="tower">大阪ハルカス</span><span id="floor">60F</span><button id="share-location" hidden>共有停止</button><span id="location-status" role="status" hidden></span></div><button id="tower-next" hidden>タワー移動</button></div>
@@ -133,4 +136,19 @@
 <div class="touch-controls" aria-label="移動操作"><div id="stick" role="group" aria-label="移動スティック"><div id="knob"></div></div></div>
 <dialog open id="location-consent" aria-labelledby="location-title" aria-describedby="location-description"><h2 id="location-title">現在地を共有しますか？</h2><p id="location-description">約2km単位に丸めた現在地を、入場時に割り当てた仮のプレイヤー名と一緒に、接続中の全利用者に光の柱で表示します。正確なGPS座標は送信しません。共有しなくても入場できます。</p><div class="consent-actions"><button id="location-decline" autofocus>共有しない</button><button id="location-accept">OK</button></div></dialog>
 <dialog id="lift"><h2>エレベーター</h2><div class="floors"><button data-floor="61">屋上</button><button data-floor="60">60F</button><button data-floor="59">59F</button><button data-floor="58">58F</button></div></dialog>
+<script>
+  // Consent can finish before main.mjs loads. Keep a retry available
+  // even if the renderer module or one of its imports never arrives.
+  document.addEventListener('sky-entry-look',()=>{
+    if(document.documentElement.dataset.map)return;
+    document.getElementById('trip').hidden=false;
+    setTimeout(()=>{
+      if(document.documentElement.dataset.map)return;
+      document.getElementById('trip-status').textContent='読み込みが完了しませんでした';
+      document.getElementById('trip-actions').hidden=false;
+      document.getElementById('trip-retry').onclick=()=>location.reload();
+      document.exitPointerLock?.();
+    },25000);
+  },{once:true});
+</script>
 </body></html>

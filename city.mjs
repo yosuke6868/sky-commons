@@ -108,7 +108,7 @@ function demTile(demCache,signal,x,y,z=13){
 }
 // Locally bundled, geographically aligned night radiance. The broad atlas
 // covers the metro area even before any remote survey/terrain tiles arrive.
-function createNightAtlas(scene,light){
+function createNightAtlas(scene,light,onError){
   let disposed=false;
   const [far,near,detail]=nightSpecs;
   const reference={z:near.z,x:near.x,y:near.y,side:1};
@@ -133,7 +133,7 @@ function createNightAtlas(scene,light){
       tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;
       tex.anisotropy=4;tex.needsUpdate=true;
       uniforms[key].value=tex;uniforms[key+'Ready'].value=1;
-    },undefined,()=>{});
+    },undefined,()=>{if(!disposed&&key!=='nightFar'&&light.daylight<.5)onError()});
   }
   // Tessellated ellipsoid surface at 15 m datum below the detailed terrain:
   // no screen-space panorama and no flat horizon cut or hole on tile failure.
@@ -157,7 +157,7 @@ function createNightAtlas(scene,light){
 
 // Real, bundled broad daytime aerial mosaic below the detailed terrain.
 // Keeps an identifiable ground surface while the network tiles load or fail.
-function createDayOverview(scene){
+function createDayOverview(scene,light,onError){
   let disposed=false;const n=48,z=12,x=3587,y=1625,side=6,pos=[],uv=[],idx=[];
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     const u=i/n,v=j/n,p=point(x+u*side,y+v*side,z,19);
@@ -169,7 +169,7 @@ function createDayOverview(scene){
   let ready=false;
   new THREE.TextureLoader().load('/assets/osaka-day-overview-12.webp',tex=>{
     if(disposed){tex.dispose();return}tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;mat.map=tex;mat.needsUpdate=true;ready=true;
-  },undefined,()=>{});
+  },undefined,()=>{if(!disposed&&light.daylight>=.5)onError()});
   return {mesh,update(light){mesh.visible=ready&&light.daylight>=.5},get ready(){return ready},dispose(){disposed=true;mat.map?.dispose();mat.dispose();geo.dispose();mesh.removeFromParent()}};
 }
 
@@ -352,7 +352,8 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
     model.userData.sourceTile=url;prepareModel(model);loaded++;report()});
   tiles.addEventListener('load-error',()=>{failed++;report()});
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
-  const nightAtlas=createNightAtlas(scene,light),dayOverview=createDayOverview(scene);
+  const groundError=()=>arrival?.fail();
+  const nightAtlas=createNightAtlas(scene,light,groundError),dayOverview=createDayOverview(scene,light,groundError);
   // The travel overlay can skip initial GPU draws. Tile selection still needs
   // the ECEF-to-local transform before its very first update.
   tiles.group.updateMatrixWorld(true);

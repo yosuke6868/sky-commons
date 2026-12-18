@@ -25,6 +25,7 @@ const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('
 const params=new URLSearchParams(location.search);
 let storage;try{storage=globalThis.localStorage}catch{}
 let map=initialMap(params,storage),room,floor=map.entryFloor,lastPose=0,snapshot={players:[],count:0},lastCells=[],ownCell=null;
+let entering=map.id==='osaka',entryFailed=false,cancelEntry;
 let switching=false,renderer,context,visualRevision=0,probeRevision=0,lastLight=-Infinity,lastAudio=-Infinity,lastProbeLight=0;
 const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory||4,cores:navigator.hardwareConcurrency||4,requested:params.get('quality')});
 const touch=matchMedia('(pointer:coarse)').matches;
@@ -68,7 +69,7 @@ function createContext(target){
   // Give Osaka's external aerial tiles a chance to overlay the local day
   // image. A stalled imagery host must not hold up a usable local view.
   const detailDeadline=performance.now()+2000;
-  ctx.arrival=switching?createArrival(camera,{
+  ctx.arrival=(switching||entering)?createArrival(camera,{
     osaka:target.id==='osaka',
     needsDetail:()=>target.id==='osaka'&&light.daylight>=.5&&performance.now()<detailDeadline
   }):null;
@@ -85,7 +86,7 @@ function createContext(target){
 }
 context=createContext(map);
 const ambience=createAmbience();
-const active=()=>!switching&&!lift.open&&!consent.open;
+const active=()=>!entering&&!switching&&!lift.open&&!consent.open;
 const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,onManualInput:()=>{context.alignEntry=false},lockTarget:view,autoLookOnEntry:desktop.matches});
 function resumeLook(dialog){dialog.close();if(desktop.matches)control.lock()}
 const ray=new THREE.Raycaster(),focusPoint=new THREE.Vector2(0,0);
@@ -103,6 +104,7 @@ function alignEntry(){
   if(!pose)return;
   const {player}=context;
   player.x=pose.x;player.z=pose.z;
+  if(entering)visualRevision++;
   control.setView(pose.yaw,pose.pitch);sendPose();
 }
 function applySnapshot(s){
@@ -163,6 +165,26 @@ const panel=$('trip'),statusText=$('trip-status'),actions=$('trip-actions');
 function setProgress(message){
   if(statusText.textContent!==message)statusText.textContent=message;
 }
+function startEntryDeadline(){
+  if(entering&&!entryFailed)cancelEntry=arrivalDeadline(context.arrival,failEntry);
+}
+function failEntry(){
+  cancelEntry?.();entryFailed=true;
+  control.unlock();
+  panel.dataset.failed='true';
+  setProgress('大阪の景観を読み込めませんでした');
+  actions.hidden=false;
+  $('trip-retry').textContent='再読み込み';
+}
+function finishEntry(){
+  cancelEntry?.();
+  context.arrival.release();
+  entering=false;panel.hidden=true;
+  $('trip-retry').textContent='再試行';
+  $('trip-back').hidden=false;
+  adaptive.reset();
+  if(desktop.matches)control.lock();
+}
 function failTrip(error){
   trip.cancelDeadline?.();
   trip.phase='error';panel.dataset.failed='true';
@@ -220,7 +242,7 @@ function switchTower(){
   switching=true;pacer?.clear();adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
   return prepareTrip();
 }
-$('trip-retry').onclick=()=>{if(trip?.phase==='error')void prepareTrip()};
+$('trip-retry').onclick=()=>{if(entryFailed)return location.reload();if(trip?.phase==='error')void prepareTrip()};
 $('trip-back').onclick=()=>{if(trip?.phase==='error')void prepareTrip(true)};
 nextButton.addEventListener('click',switchTower);
 desktop.addEventListener?.('change',labelNextTower);
@@ -229,6 +251,14 @@ addEventListener('keydown',event=>{
   event.preventDefault();
   void switchTower();
 });
+panel.hidden=!entering;
+actions.hidden=true;
+$('trip-back').hidden=entering;
+if(entering){
+  $('trip-route').textContent=map.name;
+  if(consent.open)document.addEventListener('sky-entry-look',startEntryDeadline,{once:true});
+  else startEntryDeadline();
+}
 renderMapUI();resize();applyResolution(adaptive.ratio);addEventListener('resize',resize);
 // Same transport and location consent across every scene.
 room=connectRoom({mapId:map.id,onSnapshot:applySnapshot,onStatus(status){
@@ -254,14 +284,16 @@ attachLocationSender(cell=>{
   ownCell=cell;room?.sendLocation(cell);
   updateBeacons();alignEntry();
 });
-addEventListener('pagehide',()=>{trip?.cancelDeadline?.();trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);pacer?.clear();environmentTarget.dispose();renderer.dispose()});
+addEventListener('pagehide',()=>{cancelEntry?.();trip?.cancelDeadline?.();trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);pacer?.clear();environmentTarget.dispose();renderer.dispose()});
 let warmReady=false;
 let last=performance.now(), viewWidth=0, viewHeight=0;
 const guideSize=new ResizeObserver(([entry])=>{viewWidth=entry.contentRect.width;viewHeight=entry.contentRect.height});
 guideSize.observe(view);
 function frame(now){
+  if(entryFailed)return;
   if(trip&&trip.phase!=='drawing'){requestAnimationFrame(frame);return}
   try{renderFrame(now)}catch(error){
+    if(entering){console.warn('Osaka entry failed',error);return failEntry()}
     if(!trip)throw error;
     failTrip(error);
   }
@@ -287,7 +319,8 @@ function renderFrame(now){
   if(!switching&&!document.hidden){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
   if(!trip)probes.update(now);
   peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();
-  const arrival=trip&&context.arrival;
+  const arrival=trip||entering?context.arrival:null;
+  if(entering&&arrival.failed)return failEntry();
   if(arrival?.failed)return failTrip('initial assets');
   if(arrival&&!arrival.shouldRender(now))return setProgress(arrival.phase);
   arrival?.begin();
@@ -295,8 +328,12 @@ function renderFrame(now){
   if(!trip)pacer?.submitted(now);
   if(arrival){
     const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0,performance.now(),visualRevision);
-    if(result==='error')failTrip('initial assets');
-    else if(result==='ready')finishTrip();
+    if(result==='error')return entering?failEntry():failTrip('initial assets');
+    if(result==='ready'){
+      if(!entering)finishTrip();
+      else if(!consent.open)finishEntry();
+      else setProgress('準備が整いました');
+    }
     else setProgress(result);
   }
   if(!warmReady&&active()&&!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0){
