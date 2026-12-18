@@ -79,12 +79,15 @@ export function createRegionalCity(scene,camera,renderer,{map,quality,light,arri
     }catch(e){if(!disposed){if(initial)arrival.fail();failed++;console.warn('Regional survey pack',e);report()}}
    }
    const files=manifest.files;
+   const count=arrival?(arrival.nearPacks??2):0;
    if(arrival){
-     if(files.length<2)return arrival.fail();
-     await Promise.all(files.slice(0,2).map(file=>loadPack(file,true)));
-     await arrival.revealed;
+     if(files.length<count)return arrival.fail();
+     await Promise.all(files.slice(0,count).map(file=>loadPack(file,true)));
+     // The small outer Seoul pack can overlap confirmation frames. It
+     // never participates in arrival readiness or failure handling.
+     if(key!=='seoul')await arrival.revealed;
    }
-   for(const file of files.slice(arrival?2:0)){
+   for(const file of files.slice(count)){
      if(disposed)return;
      await loadPack(file);
    }

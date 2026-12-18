@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAPS,nextMap} from './maps.mjs';
-import {createArrival,journey,replaceTowerContext,arrivalDeadline} from './tower-transition.mjs';
+import {pendingOsakaView,createArrival,journey,replaceTowerContext,arrivalDeadline} from './tower-transition.mjs';
 test('old scene resources are released before new allocation',()=>{
  const old={target:'osaka'},events=[];
  const result=replaceTowerContext({previous:old,target:'tokyo',capture:x=>x,dispose:x=>events.push('dispose '+x.target),create:target=>{events.push('create '+target);return {target}},restore(){assert.fail()}});
@@ -22,8 +22,8 @@ test('transport follows existing rotation and works in reverse',()=>{
   assert.equal(journey('tokyo-tower','azabudai').mode,'scooter');
   assert.equal(journey('lotte-world-tower','azabudai').route,'ソウル → 東京');
 });
-function fixture(osaka=false,needsDetail){
-  const camera={},arrival=createArrival(camera,{osaka,needsDetail});
+function fixture(osaka=false,needsDetail,options={}){
+  const camera={},arrival=createArrival(camera,{osaka,needsDetail,...options});
   const buildings=[{},{},{},{}],ground=[{},{}];
   for(const mesh of buildings)arrival.watch(mesh,'buildings',undefined,mesh,'first');
   for(const mesh of ground)arrival.watch(mesh,'ground');
@@ -150,4 +150,41 @@ test('arrival gives prepared layers one final window without shortening the dead
   finishImmediately();
   t.mock.timers.tick(25000);
   assert.equal(errors,2);
+});
+
+test('Osaka waits only on active survey blocks close to the entry camera and in its view',()=>{
+  const view={position:{},frustum:{}},behind={position:{},frustum:{}};
+  const tiles={cameraInfo:[view,behind],loadingTiles:new Set()};
+  function block(distance,visible,uri='detail.b3dm'){
+    const boundingVolume={
+      distanceToPoint:p=>p===view.position?distance:0,
+      intersectsFrustum:f=>f===visible.frustum
+    };
+    const tile={content:{uri},engineData:{boundingVolume}};
+    tiles.loadingTiles.add(tile);
+    return tile;
+  }
+  block(350,behind);block(750,view);block(0,view,'district.json');
+  const {arrival,frame}=fixture(true,undefined,{nearPending:()=>pendingOsakaView(tiles)});
+  assert.equal(arrival.pending,false);
+  frame(0);frame(70);
+  const near=block(500,view);
+  assert.equal(arrival.pending,true);
+  assert.equal(frame(150),'街並みを読み込み中');
+  tiles.loadingTiles.delete(near);
+  assert.equal(frame(160),'描画を確認中');
+  assert.equal(frame(210),'描画を確認中');
+  assert.equal(frame(260),'ready');
+});
+
+test('Seoul needs four distinct foreground packs, not the outer ring',()=>{
+  const {arrival,frame}=fixture(false,undefined,{region:'seoul'});
+  assert.equal(arrival.nearPacks,4);
+  for(const name of ['second','third','third'])arrival.watch({},'buildings',undefined,{},name);
+  assert.equal(frame(0),'街並みを読み込み中');
+  arrival.watch({},'buildings',undefined,{},'fourth');
+  assert.equal(arrival.pending,false);
+  frame(100);frame(150);assert.equal(frame(200),'ready');
+  assert.equal(createArrival({}).nearPacks,2);
+  assert.equal(createArrival({},{region:'yokohama'}).nearPacks,2);
 });

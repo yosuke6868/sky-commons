@@ -24,19 +24,36 @@ export function journey(from,to){
   return {mode,label,route:a===b?start+' → '+end:a+' → '+b};
 }
 
+// The renderer also streams lower-detail tiles for cameras facing away
+// from the window. Only the first camera is the player's actual view.
+export function pendingOsakaView(tiles){
+  const view=tiles.cameraInfo?.[0];
+  if(!view)return false;
+  for(const tile of tiles.loadingTiles){
+    const bounds=tile.engineData?.boundingVolume;
+    if(!bounds||!tile.content?.uri?.endsWith('.b3dm'))continue;
+    // 3D distance from the deck to the nearest point of the block.
+    if(bounds.distanceToPoint(view.position)<750&&bounds.intersectsFrustum(view.frustum))return true;
+  }
+  return false;
+}
+
 // Use the entry camera only. Discovery drives scheduling, never the reveal.
-// Packaged cities need two survey packs and both near atlas bands. Osaka
+// Packaged cities need their foreground packs and both near atlas bands. Osaka
 // streams individual survey models and has its own local day/night ground.
-export function createArrival(camera,{osaka=false,needsDetail=()=>false}={}){
+export function createArrival(camera,{osaka=false,region,nearPending=()=>false,needsDetail=()=>false}={}){
   const hooks=new Map(),discovered=new Set(),bands=new Set(),requiredBands=osaka?1:2;
   const packs=new Set(),drawn=new Set(),ground=new Set(),details=new Set();
   let priorDetails=new Set();
   let previous=new Set(),revision,stable=0,since=0,lastDraw=performance.now();
   let waitingSurface=false,failed=false,done=false,release;
   const revealed=new Promise(resolve=>{release=resolve});
-  const enoughBuildings=()=>discovered.size>=3&&(osaka||packs.size>=2);
+  // Seoul splits the view within 2.28 km into four small, distance-sorted
+  // packs. The outer ring and other cities keep streaming independently.
+  const nearPacks=region==='seoul'?4:2;
+  const enoughBuildings=()=>discovered.size>=3&&(osaka?!nearPending():packs.size>=nearPacks);
   return {
-    revealed,
+    revealed,nearPacks,
     release(){
       done=true;
       for(const [mesh,previous] of hooks)mesh.onAfterRender=previous;
