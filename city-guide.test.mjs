@@ -92,7 +92,7 @@ test('an empty portrait direction has a correct turn hint and wrap-around keeps 
  assert.ok(Math.abs(wrap.delta-6*Math.PI/180)<1e-10);
 });
 
-test('player and city use the same projected label, update at a stationary camera, and keep the city hint',async()=>{
+test('player and city use the same projected label, update at a stationary camera, and keep only the compass without a city pillar',async()=>{
  const THREE=await import('three');
  const {createCityGuide,formatPlayerDistance}=await import('./city-guide-view.mjs');
  assert.equal(formatPlayerDistance(800),'1 km未満');
@@ -114,16 +114,21 @@ test('player and city use the same projected label, update at a stationary camer
   const frame=(now,active=true)=>view.update(camera,yaw,now,390,844,active);
   frame(10,false);assert.equal(overlay.children.filter(c=>c.dataset.region==='player').length,0);
   frame(100);
-  const hint=overlay.children[1];assert.equal(hint.hidden,false);
+  const heading=overlay.children.find(c=>c.className==='city-guide-heading');
+  const cityLabels=overlay.children.filter(c=>c.className==='city-guide-label');
+  assert.ok(cityLabels.length>0&&cityLabels.every(c=>c.hidden));
+  assert.match(heading.textContent,/126°$/);
+  assert.ok(!overlay.children.some(c=>c.className==='city-guide-hint'));
   const point=new THREE.Vector3(0,0,-5000).applyEuler(camera.rotation);
   const key='0:0';
   view.setPlayerMarkers([{key,names:['player1','player2'],point,distance:403350}]);
   frame(101);
   const label=overlay.children.find(c=>c.dataset.region==='player');
-  assert.equal(label.className,overlay.children[2].className);
+  assert.equal(label.className,cityLabels[0].className);
   assert.deepEqual(label.children.map(row=>row.textContent),['player1 · 約403 km','player2 · 約403 km']);
   assert.equal(label.hidden,false);
-  assert.equal(hint.hidden,false,'a visible player does not hide the city cue');
+  assert.match(heading.textContent,/126°$/,'a visible player leaves the compass visible');
+  assert.ok(cityLabels.every(c=>c.hidden),'a visible player does not wake a hidden city label');
   view.setPlayerMarkers([{key,names:['player2'],point,distance:403350}]);frame(102);
   assert.deepEqual(label.children.map(row=>row.textContent),['player2 · 約403 km']);
   view.setPlayerMarkers([]);frame(103);assert.ok(!overlay.children.includes(label));
