@@ -90,3 +90,39 @@ test('an empty portrait direction has a correct turn hint and wrap-around keeps 
  assert.equal(wrap.city.name,'near east of north');
  assert.ok(Math.abs(wrap.delta-6*Math.PI/180)<1e-10);
 });
+
+test('player and city use the same projected label, update at a stationary camera, and keep the city hint',async()=>{
+ const THREE=await import('three');
+ const {createCityGuide,formatPlayerDistance}=await import('./city-guide-view.mjs');
+ assert.equal(formatPlayerDistance(800),'1 km未満');
+ assert.equal(formatPlayerDistance(403350),'約403 km');
+ assert.equal(formatPlayerDistance(1233900),'約1,234 km');
+ const prior=globalThis.document;
+ const el=()=>({dataset:{},style:{},hidden:false,children:[],offsetWidth:100,offsetHeight:18,
+  append(item){item.parent=this;this.children.push(item)},
+  replaceChildren(...items){this.children=[];items.forEach(item=>this.append(item))},
+  remove(){this.parent.children=this.parent.children.filter(value=>value!==this)}});
+ globalThis.document={createElement:el};
+ try{
+  const overlay=el(),view=createCityGuide(new THREE.Scene(),DEFAULT_MAP,overlay);
+  const camera=new THREE.PerspectiveCamera(62,390/844,.06,65000),yaw=-126*Math.PI/180;
+  camera.rotation.y=yaw;camera.updateMatrixWorld(true);
+  const frame=(now,active=true)=>view.update(camera,yaw,now,390,844,active);
+  frame(10,false);assert.equal(overlay.children.filter(c=>c.dataset.region==='player').length,0);
+  frame(100);
+  const hint=overlay.children[1];assert.equal(hint.hidden,false);
+  const point=new THREE.Vector3(0,0,-5000).applyEuler(camera.rotation);
+  const key='0:0';
+  view.setPlayerMarkers([{key,names:['player1','player2'],point,distance:403350}]);
+  frame(101);
+  const label=overlay.children.find(c=>c.dataset.region==='player');
+  assert.equal(label.className,overlay.children[2].className);
+  assert.deepEqual(label.children.map(row=>row.textContent),['player1 · 約403 km','player2 · 約403 km']);
+  assert.equal(label.hidden,false);
+  assert.equal(hint.hidden,false,'a visible player does not hide the city cue');
+  view.setPlayerMarkers([{key,names:['player2'],point,distance:403350}]);frame(102);
+  assert.deepEqual(label.children.map(row=>row.textContent),['player2 · 約403 km']);
+  view.setPlayerMarkers([]);frame(103);assert.ok(!overlay.children.includes(label));
+  view.dispose();assert.equal(overlay.children.length,0);
+ }finally{if(prior===undefined)delete globalThis.document;else globalThis.document=prior}
+});

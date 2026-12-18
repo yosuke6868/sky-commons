@@ -13,9 +13,9 @@ import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
 import {createAmbience,ambienceExposure} from './ambience.mjs';
-import {createCityGuide} from './city-guide-view.mjs?v=5';
+import {createCityGuide} from './city-guide-view.mjs?v=6';
 import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
-import {beaconPlacement,createBeacons} from './beacons.mjs?v=18';
+import {beaconPlacement,createBeacons} from './beacons.mjs?v=19';
 import {attachLocationSender} from './location-entry.mjs?v=18';
 
 const $=id=>document.getElementById(id);
@@ -78,7 +78,7 @@ const ray=new THREE.Raycaster(),focusPoint=new THREE.Vector2(0,0);
 function openDialog(dialog){control.reset();if(!dialog.open)dialog.showModal();control.unlock()}
 function updateConnection(s){$('connection').textContent='● '+s.count+'人'+(s.total>s.count?' / 全'+s.total+'人':'')}
 function updateBeacons(){
-  context.beacons.update(withOwnBeacon(lastCells,ownCell));
+  context.cityGuide.setPlayerMarkers(context.beacons.update(withOwnBeacon(lastCells,ownCell)));
 }
 function alignEntry(){
   if(!context.alignEntry||!ownCell)return;

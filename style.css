@@ -54,6 +54,10 @@
 .city-guide-label[data-region=korea]{background:#103126ee;border-color:#85f0c49c;color:#b3ffe0}
 .city-guide-label[data-region=korea]:after{border-color:#a0ffda}
 
+.city-guide-label[data-region=player]{background:#11263aee;border-color:#8cd9ff9c;color:#c3efff}
+.city-guide-label[data-region=player]:after{border-color:#9defff}
+.city-guide-label[data-region=player]>span{display:block}
+
 .city-guide-hint{top:calc(max(16px,env(safe-area-inset-top)) + 80px);left:50%;transform:translateX(-50%);font-variant-numeric:tabular-nums}
 .city-guide-hint[data-region=domestic]{background:#21142dee;border-color:#d7a2ff9c;color:#edc8ff}
 .city-guide-hint[data-region=korea]{background:#102c25ed;border-color:#87f7cdaa;color:#b5ffe5}
