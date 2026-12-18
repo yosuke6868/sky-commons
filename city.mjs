@@ -1,3 +1,4 @@
+import {createOpeningDrawWitness} from './osaka-opening.mjs';
 import {fetchAsset,retryTilePlugin} from './asset-fetch.mjs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -170,7 +171,7 @@ function createDayOverview(scene){
   new THREE.TextureLoader().load('/assets/osaka-day-overview-12.webp',tex=>{
     if(disposed){tex.dispose();return}tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;mat.map=tex;mat.needsUpdate=true;ready=true;
   },undefined,()=>{});
-  return {update(light){mesh.visible=ready&&light.daylight>=.5},get ready(){return ready},dispose(){disposed=true;mat.map?.dispose();mat.dispose();geo.dispose();mesh.removeFromParent()}};
+  return {mesh,update(light){mesh.visible=ready&&light.daylight>=.5},get ready(){return ready},dispose(){disposed=true;mat.map?.dispose();mat.dispose();geo.dispose();mesh.removeFromParent()}};
 }
 
 function installTerrainNight(material,light,northwest,atlas,gain,fallback=false){
@@ -242,8 +243,10 @@ async function groundTile(group,x,y,z,quality,light,northwest,nightAtlas,demCach
 
   const mesh=new THREE.Mesh(geo,material);mesh.userData.tileId=x+":"+y+":"+z;group.add(mesh);return mesh;
 }
-export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=QUALITY.medium,light=osakaLight(new Date(),'day')}={}){
+export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=QUALITY.medium,light=osakaLight(new Date(),'day'),trackOpening=false}={}){
   let disposed=false;
+  const witness=trackOpening?createOpeningDrawWitness(camera):null,center=new THREE.Vector3();
+  let openingTracking=Boolean(witness);
   const controller=new AbortController(),demCache=new Map();
   const northwest={value:0};
   const mobile=quality===QUALITY.low||quality.name==='low';
@@ -261,6 +264,17 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   function prepareModel(model){
     model.traverse(o=>{
       if(!o.isMesh)return;
+      if(openingTracking)witness.watch(o,'buildings',()=>{
+        // Survey surfaces are already culled by the main renderer. Require
+        // an actually submitted building close to the starting tower.
+        const geometry=o.geometry;
+        if(!geometry?.attributes.position?.count)return false;
+        if(!geometry.boundingSphere)geometry.computeBoundingSphere();
+        const sphere=geometry.boundingSphere;
+        if(!sphere)return false;
+        center.copy(sphere.center).applyMatrix4(o.matrixWorld);
+        return Math.hypot(center.x,center.z)<5000;
+      });
       for(const material of Array.isArray(o.material)?o.material:[o.material]){
         if(material)patchMaterial(material,light,!!o.geometry?.attributes._batchid,northwest);
       }
@@ -342,6 +356,11 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
   tiles.addEventListener('load-error',()=>{failed++;report()});
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
   const nightAtlas=createNightAtlas(scene,light),dayOverview=createDayOverview(scene);
+  if(witness){
+    witness.watch(nightAtlas.mesh,'surface',()=>light.night>.05&&nightAtlas.ready);
+    witness.watch(dayOverview.mesh,'surface',()=>light.night<=.05&&dayOverview.ready);
+  }
+  function endOpeningCapture(){openingTracking=false;witness?.stop();}
   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
   // has arrived; avoids coplanar overlap and holes under partial tile failures.
   const jobs=[],baseZ=12,radius=quality.name==='high'?3:2,maximum=mobile?16:quality.name==='high'?18:17;
@@ -384,7 +403,9 @@ export function createOsakaCity(scene,camera,renderer,{onStatus=()=>{},quality=Q
     }
   }
   for(let i=0;i<(mobile?3:quality.name==='high'?6:4);i++)run();
-  let lastUpdate=-Infinity;return {setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus((northwest.value>.65||floor===61&&light.night>.5)&&Math.cos(camera.rotation.y-.75)>.18);landmark.visible=(northwest.value>.65||floor===61)&&[...visibleModels].some(id=>String(id).includes(LANDMARK.sourceTile))},resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline?.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;nightAtlas.mesh.visible=light.night>.05;dayOverview.update(light);landmark.userData.updateLight?.();camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update();if(skyline){skyline.group.visible=true;skyline.update();const visibleDistricts=new Set([...visibleModels].map(districtOf));for(const [district,model] of skylineModels)model.visible=!visibleDistricts.has(district)}},dispose(){disposed=true;controller.abort();demCache.clear();jobs.length=0;tiles.dispose();skyline.dispose();draco.dispose();for(const mesh of [...terrain.children])removeMesh(mesh);nightAtlas.dispose();dayOverview.dispose();tiles.group.removeFromParent();skyline.group.removeFromParent();terrain.removeFromParent()},get stats(){return {loaded:loaded+skylineModels.size,failed,ground,groundFailed,nightAtlas:nightAtlas.ready,dayOverview:dayOverview.ready,skylineModels:skylineModels.size,skylineShown:[...skylineModels].filter(([,m])=>m.parent&&m.visible).map(([id])=>id),focused,resident:[...residentModels].sort(),visible:[...visibleModels].sort(),landmark:landmark.visible}}};
+  let lastUpdate=-Infinity;return {openingReady:witness?()=>witness.ready:null,
+    openingMayBeReady(){return (light.night>.05?nightAtlas.ready:dayOverview.ready)&&(visibleModels.size>0||skylineModels.size>0)},
+    resetOpeningFrame(){witness?.reset()},endOpeningCapture,setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus((northwest.value>.65||floor===61&&light.night>.5)&&Math.cos(camera.rotation.y-.75)>.18);landmark.visible=(northwest.value>.65||floor===61)&&[...visibleModels].some(id=>String(id).includes(LANDMARK.sourceTile))},resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline?.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;nightAtlas.mesh.visible=light.night>.05;dayOverview.update(light);landmark.userData.updateLight?.();camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update();if(skyline){skyline.group.visible=true;skyline.update();const visibleDistricts=new Set([...visibleModels].map(districtOf));for(const [district,model] of skylineModels)model.visible=!visibleDistricts.has(district)}},dispose(){disposed=true;endOpeningCapture();controller.abort();demCache.clear();jobs.length=0;tiles.dispose();skyline.dispose();draco.dispose();for(const mesh of [...terrain.children])removeMesh(mesh);nightAtlas.dispose();dayOverview.dispose();tiles.group.removeFromParent();skyline.group.removeFromParent();terrain.removeFromParent()},get stats(){return {loaded:loaded+skylineModels.size,failed,ground,groundFailed,nightAtlas:nightAtlas.ready,dayOverview:dayOverview.ready,skylineModels:skylineModels.size,skylineShown:[...skylineModels].filter(([,m])=>m.parent&&m.visible).map(([id])=>id),focused,resident:[...residentModels].sort(),visible:[...visibleModels].sort(),landmark:landmark.visible}}};
 }
 export {createTokyoCity} from './tokyo-city.mjs';
 export {createRegionalCity} from './region-city.mjs';
