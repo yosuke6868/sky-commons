@@ -18,7 +18,7 @@ import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
 import {beaconPlacement,createBeacons} from './beacons.mjs?v=19';
 import {attachLocationSender} from './location-entry.mjs?v=18';
 
-import {mapWarmup,packetFor} from './warm-map-assets.mjs';
+import {allowsMapWarmup,mapWarmup,packetFor} from './warm-map-assets.mjs';
 
 const $=id=>document.getElementById(id);
 const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('tower-next');
@@ -176,6 +176,10 @@ function ensureAmbience(){if(!ambience.running)ambience.start()}
 ensureAmbience();
 for(const event of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(event,ensureAmbience,{passive:true});
 document.addEventListener('visibilitychange',()=>{adaptive.reset();if(document.hidden){mapWarmup.pause(packetFor(map));warmReady=false}else ensureAmbience()});
+navigator.connection?.addEventListener?.('change',()=>{
+  if(!allowsMapWarmup())mapWarmup.pause();
+  warmReady=false;
+});
 attachLocationSender(cell=>{
   ownCell=cell;room?.sendLocation(cell);
   updateBeacons();alignEntry();
