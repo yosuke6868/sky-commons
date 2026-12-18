@@ -7,8 +7,17 @@
 <title>COMMONS — Osaka</title>
 <link rel="stylesheet" href="style.css?v=25">
 <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/":"/vendor/three/","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+<script>
+  // Warm only ordinary Osaka entry. Leave alternate/unknown routes to the normal loader.
+  const requestedSkyMap=new URLSearchParams(location.search).get('map');
+  let rememberedSkyMap;try{rememberedSkyMap=localStorage.getItem('commons-map')}catch{}
+  if(requestedSkyMap==='osaka'||(!requestedSkyMap&&(!rememberedSkyMap||rememberedSkyMap==='osaka'))){
+    const core=document.createElement('link');
+    core.rel='modulepreload';core.href='/vendor/three/build/three.core.js';document.head.append(core);
+  }
+</script>
 <script type="module" src="location-entry.mjs?v=18"></script>
-<script type="module" src="main.mjs?v=32"></script>
+<script type="module" src="main.mjs?v=33"></script>
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>
