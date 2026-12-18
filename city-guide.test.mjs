@@ -79,3 +79,14 @@ test('the Seoul tower alone presents the five Korean regional markers',()=>{
     assert.equal(cities.find(city=>city.name==='北京')?.region,'overseas',map.id);
   }
 });
+
+test('an empty portrait direction has a correct turn hint and wrap-around keeps the turn short',async()=>{
+ const {nearestCityInHeading,towerCityDirections}=await import('./city-guide.mjs');
+ const p=towerCityDirections(DEFAULT_MAP);
+ const hint=nearestCityInHeading(p,-126*Math.PI/180);
+ assert.equal(hint.city.name,'シドニー');
+ assert.ok(hint.delta>0&&hint.delta<Math.PI/3);
+ const wrap=nearestCityInHeading([{name:'near east of north',bearing:3*Math.PI/180},{name:'far',bearing:Math.PI}],-357*Math.PI/180);
+ assert.equal(wrap.city.name,'near east of north');
+ assert.ok(Math.abs(wrap.delta-6*Math.PI/180)<1e-10);
+});

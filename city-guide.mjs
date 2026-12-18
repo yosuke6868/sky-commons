@@ -54,3 +54,13 @@ export function towerCityDirections(map){
   const cities=map.id==='lotte-world-tower'?SEOUL_TOWER_CITIES:MAJOR_CITIES;
   return cityDirections(map.site,cities.filter(city=>city[0]!==own));
 }
+
+// Signed turn from the view heading to the closest city bearing.
+export function nearestCityInHeading(cities,yaw){
+  let nearest=null;
+  for(const city of cities){
+    const delta=Math.atan2(Math.sin(city.bearing+yaw),Math.cos(city.bearing+yaw));
+    if(!nearest||Math.abs(delta)<Math.abs(nearest.delta))nearest={city,delta};
+  }
+  return nearest;
+}
