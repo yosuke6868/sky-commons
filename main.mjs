@@ -5,7 +5,7 @@ import {createAdaptiveQuality} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
 import {createTokyoWorld} from './tokyo-world.mjs';
-import {createControls} from './controls.mjs?v=25';
+import {createControls} from './controls.mjs?v=26';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs';
@@ -13,14 +13,15 @@ import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
 import {createAmbience,ambienceExposure} from './ambience.mjs';
-import {createBeacons} from './beacons.mjs?v=18';
+import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
+import {beaconPlacement,createBeacons} from './beacons.mjs?v=18';
 import {attachLocationSender} from './location-entry.mjs?v=18';
 
 const $=id=>document.getElementById(id);
 const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('tower-next');
 const params=new URLSearchParams(location.search);
 let storage;try{storage=globalThis.localStorage}catch{}
-let map=initialMap(params,storage),room,floor=map.entryFloor,lastPose=0,snapshot={players:[],count:0},lastCells=[];
+let map=initialMap(params,storage),room,floor=map.entryFloor,lastPose=0,snapshot={players:[],count:0},lastCells=[],ownCell=null;
 let switching=false,renderer,context,visualRevision=0,probeRevision=0,lastLight=-Infinity,lastAudio=-Infinity,lastProbeLight=0;
 const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory||4,cores:navigator.hardwareConcurrency||4,requested:params.get('quality')});
 const adaptive=createAdaptiveQuality({maximum:Math.min(devicePixelRatio||1,quality.pixelRatio),enabled:!['low','medium','high'].includes(params.get('quality'))});
@@ -57,7 +58,7 @@ function createContext(target){
   const onVisualChange=()=>{if(!ctx.disposed&&context===ctx){visualRevision++;renderer.shadowMap.needsUpdate=true}};
   try{
   const world=target.id==='osaka'?createWorld(scene,{quality,light,onVisualChange}):createTokyoWorld(scene,{map:target,quality,light,onVisualChange});
-  ctx.world=world;ctx.player=world.spawn(target.entryFloor).clone();
+  ctx.world=world;ctx.alignEntry=true;ctx.player=world.spawn(target.entryFloor).clone();
   const cityFactory=target.id==='osaka'?createOsakaCity:target.region?createRegionalCity:createTokyoCity;
   ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
   ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
@@ -69,13 +70,26 @@ function createContext(target){
 context=createContext(map);
 const ambience=createAmbience();
 const active=()=>!switching&&!lift.open&&!consent.open;
-const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,lockTarget:view,autoLookOnEntry:desktop.matches});
+const control=createControls(renderer.domElement,$('stick'),$('knob'),{isActive:active,onAction:interact,onManualInput:()=>{context.alignEntry=false},lockTarget:view,autoLookOnEntry:desktop.matches});
 function resumeLook(dialog){dialog.close();if(desktop.matches)control.lock()}
 const ray=new THREE.Raycaster(),focusPoint=new THREE.Vector2(0,0);
 function openDialog(dialog){control.reset();if(!dialog.open)dialog.showModal();control.unlock()}
 function updateConnection(s){$('connection').textContent='● '+s.count+'人'+(s.total>s.count?' / 全'+s.total+'人':'')}
+function updateBeacons(){
+  context.beacons.update(withOwnBeacon(lastCells,ownCell));
+}
+function alignEntry(){
+  if(!context.alignEntry||!ownCell)return;
+  context.alignEntry=false;
+  const marker=beaconPlacement(ownCell,map.site);
+  const pose=marker&&beaconEntryPose(map,floor,context.world,marker.position);
+  if(!pose)return;
+  const {player}=context;
+  player.x=pose.x;player.z=pose.z;
+  control.setView(pose.yaw,pose.pitch);sendPose();
+}
 function applySnapshot(s){
-  lastCells=s.locationCells||[];context.beacons.update(lastCells);
+  lastCells=s.locationCells||[];updateBeacons();
   if(s.mapId&&s.mapId!==map.id)return;snapshot=s;updateConnection(s);
 }
 function renderMapUI(){
@@ -105,7 +119,7 @@ function updateAction(){
 }
 function setFloor(next){
   if(!map.levels.includes(next))return;
-  const {world,player,probes}=context;floor=next;probes.select(next);world.lightFloor(next);renderer.shadowMap.needsUpdate=true;
+  const {world,player,probes}=context;context.alignEntry=false;floor=next;probes.select(next);world.lightFloor(next);renderer.shadowMap.needsUpdate=true;
   player.copy(world.spawn(next));$('floor').textContent=map.label(next);
   const v=world.viewForFloor(next);control.setView(v.yaw,v.pitch);sendPose();control.reset();
 }
@@ -122,21 +136,21 @@ async function switchTower(){
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const target=nextMap(map.id),previous=context;
   try{
-    const saved={floor,position:previous.player.clone(),yaw:control.yaw,pitch:control.pitch};
+    const saved={floor,alignEntry:previous.alignEntry,position:previous.player.clone(),yaw:control.yaw,pitch:control.pitch};
     const replacement=replaceTowerContext({previous,target,
       capture:ctx=>({target:ctx.target,...saved}),dispose:disposeContext,create:createContext,
-      restore(ctx,cp){ctx.player.copy(cp.position);ctx.world.lightFloor(cp.floor);ctx.probes.select(cp.floor)}
+      restore(ctx,cp){ctx.player.copy(cp.position);ctx.alignEntry=cp.alignEntry;ctx.world.lightFloor(cp.floor);ctx.probes.select(cp.floor)}
     });
     const prepared=replacement.context;context=prepared;
     if(replacement.restored){
       renderMapUI();floor=saved.floor;$('floor').textContent=map.label(floor);control.setView(saved.yaw,saved.pitch);
-      resize();applyResolution(adaptive.ratio);prepared.beacons.update(lastCells);lastLight=-Infinity;visualRevision++;sendPose();
+      resize();applyResolution(adaptive.ratio);updateBeacons();lastLight=-Infinity;visualRevision++;sendPose();
       console.warn('Tower transition recovered',replacement.error);$('connection').textContent='タワー移動失敗';return;
     }
     map=target;floor=map.entryFloor;
-    snapshot={players:[],count:0};$('connection').textContent='接続中…';prepared.beacons.update(lastCells);
+    snapshot={players:[],count:0};$('connection').textContent='接続中…';updateBeacons();
     lastProbeLight=prepared.light.daylight;lastLight=-Infinity;lastAudio=-Infinity;visualRevision=0;probeRevision=0;
-    renderMapUI();resize();applyResolution(adaptive.ratio);sendPose();
+    renderMapUI();alignEntry();resize();applyResolution(adaptive.ratio);sendPose();
   }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗・再読み込みしてください';if(context.disposed){location.reload();return}}
   finally{switching=false;nextButton.disabled=false;nextButton.textContent='タワー移動';control.reset();if(desktop.matches)control.lock()}
 }
@@ -145,7 +159,7 @@ addEventListener('keydown',event=>{if(event.code==='KeyT'&&!event.repeat&&!event
 renderMapUI();resize();applyResolution(adaptive.ratio);addEventListener('resize',resize);
 // Same transport and location consent across every scene.
 room=connectRoom({mapId:map.id,onSnapshot:applySnapshot,onStatus(status){
-  if(status!=='connected'){snapshot={players:[],count:0};lastCells=[];context.beacons.update([])}
+  if(status!=='connected'){snapshot={players:[],count:0};lastCells=[];updateBeacons()}
   if(status!=='connected')$('connection').textContent=({connecting:'接続中…',reconnecting:'再接続中…',error:'接続失敗・再読み込みしてください',closed:'オフライン'}[status]||status);
 }});
 $('action').addEventListener('click',interact);
@@ -159,7 +173,10 @@ function ensureAmbience(){if(!ambience.running)ambience.start()}
 ensureAmbience();
 for(const event of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(event,ensureAmbience,{passive:true});
 document.addEventListener('visibilitychange',()=>{adaptive.reset();if(!document.hidden)ensureAmbience()});
-attachLocationSender(cell=>room?.sendLocation(cell));
+attachLocationSender(cell=>{
+  ownCell=cell;room?.sendLocation(cell);
+  updateBeacons();alignEntry();
+});
 addEventListener('pagehide',()=>{ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
 let last=performance.now();
 function frame(now){
