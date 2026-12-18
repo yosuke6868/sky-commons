@@ -1,0 +1,24 @@
+// Bounded retry for transient errors; cancel old-scene requests immediately.
+// Missing tiles are never retried and callers retain their coarse fallback.
+export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,delay=250,retries=1}={}){
+  const outer=options.signal;
+  for(let attempt=0;;attempt++){
+    outer?.throwIfAborted();
+    const timer=AbortSignal.timeout(timeout);
+    const signal=outer?AbortSignal.any([outer,timer]):timer;
+    try{
+      const response=await fetcher(url,{...options,signal});
+      if(response.ok||attempt>=retries||![408,429,500,502,503,504].includes(response.status))return response;
+      await response.body?.cancel?.();
+    }catch(error){if(outer?.aborted||attempt>=retries)throw error}
+    await new Promise((resolve,reject)=>{
+      if(outer?.aborted){reject(outer.reason);return}
+      const onAbort=()=>{clearTimeout(id);reject(outer.reason)};
+      const id=setTimeout(()=>{outer?.removeEventListener('abort',onAbort);resolve()},delay);
+      outer?.addEventListener('abort',onAbort,{once:true});
+    });
+  }
+}
+export function retryTilePlugin(){
+  return {name:'SKY_BOUNDED_TILE_RETRY',fetchData(url,options){return fetchAsset(url,options)}};
+}

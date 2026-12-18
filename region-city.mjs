@@ -1,3 +1,4 @@
+import {fetchAsset} from './asset-fetch.mjs';
 // Cached regional city renderer: real survey/footprint geometry plus georeferenced
 // ground imagery. The renderer does not invent street or building positions.
 import * as THREE from 'three';
@@ -30,7 +31,7 @@ export function createRegionalCity(scene,camera,renderer,{map,quality,light,onSt
  let disposed=false,loaded=0,failed=0,ground=0,groundFailed=0;
  const controller=new AbortController(),loader=new THREE.TextureLoader();
  const report=()=>{if(!disposed)onStatus({loaded,failed,ground,groundFailed})};
- const fetcher=async path=>{const r=await fetch('/assets/'+path,{signal:controller.signal});if(!r.ok)throw Error(path+' '+r.status);return r};
+ const fetcher=async path=>{const r=await fetchAsset('/assets/'+path,{signal:controller.signal});if(!r.ok)throw Error(path+' '+r.status);return r};
  const json=async path=>(await fetcher(path)).json();
  const packed=new THREE.MeshBasicMaterial({color:0xb4b1a9,side:THREE.DoubleSide});
  const mask=SURVEY_MASKS[key],groundDepth=map.site.height-map.site.ground;

@@ -1,3 +1,4 @@
+import {fetchAsset,retryTilePlugin} from './asset-fetch.mjs';
 // Tokyo survey meshes and aerial photographs, shared by both Tokyo locations.
 // Only the origin differs. No synthetic buildings or streets are generated.
 import * as THREE from 'three';
@@ -14,7 +15,7 @@ const GSI='https://cyberjapandata.gsi.go.jp/xyz';
 const point=(site,matrix)=>ecef(site.lat,site.lon,site.ground).applyMatrix4(matrix);
 export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatus=()=>{}}){
   const matrix=earthToLocal(map.site),tower=point(TOKYO_SITE,matrix),azabudai=point(AZABUDAI_SITE,matrix);
-  const tiles=new TilesRenderer('/assets/tokyo-distant-tiles.json');tiles.group.applyMatrix4(matrix);tiles.group.name='PLATEAU Tokyo 2025';scene.add(tiles.group);
+  const tiles=new TilesRenderer('/assets/tokyo-distant-tiles.json');tiles.registerPlugin(retryTilePlugin());tiles.group.applyMatrix4(matrix);tiles.group.name='PLATEAU Tokyo 2025';scene.add(tiles.group);
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
   gltf.register(parser=>({name:'CESIUM_RTC',afterRoot(result){const center=parser.json.extensions?.CESIUM_RTC?.center;if(center)result.scene.position.add(new THREE.Vector3(...center))}}));
@@ -99,7 +100,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
     for(const file of survey.files){
       if(disposed)return;
       try{
-        const res=await fetch('/assets/tokyo-survey/'+file.name,{signal:controller.signal});
+        const res=await fetchAsset('/assets/tokyo-survey/'+file.name,{signal:controller.signal});
         if(!res.ok)throw Error('survey '+res.status);
         const raw=await res.arrayBuffer(),header=new Uint8Array(raw,0,2);
         const buffer=header[0]===31&&header[1]===139?await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():raw;
