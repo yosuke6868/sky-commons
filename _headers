@@ -27,3 +27,8 @@
   Cache-Control: no-store
 /peers.mjs
   Cache-Control: no-store
+
+/adaptive-quality.mjs
+  Cache-Control: no-store
+/render-pipeline.mjs
+  Cache-Control: no-store
