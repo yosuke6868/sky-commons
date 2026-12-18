@@ -1,0 +1,94 @@
+// Startup packets only: nearest survey pack + the starting ground bands.
+// Tokyo Tower and Azabudai share a packet. No decoding or scene creation here.
+const prefix='/assets/';
+const path=name=>prefix+name;
+const regional=id=>[
+  id+'-survey/manifest.json',id+'-survey/part-00.bin.gz',id+'-dem.json',id+'-dem-13.png',id+'-night-atlas.json',
+  ...[12,14].flatMap(z=>[id+'-day-'+z+'.webp',id+'-night-'+z+'.webp'])
+].map(path);
+export const firstViewPackets=Object.freeze(Object.fromEntries(Object.entries({
+  tokyo:['tokyo-survey/part-00.bin.gz','tokyo-dem-13.png','tokyo-aerial-12.webp','tokyo-day-14.webp','tokyo-night-14.webp'].map(path),
+  seoul:regional('seoul'),yokohama:regional('yokohama'),shinyokohama:regional('shinyokohama'),ikebukuro:regional('ikebukuro')
+}).map(([k,v])=>[k,Object.freeze(v)])));
+export const packetFor=map=>map.id==='osaka'?null:map.region||'tokyo';
+const limit=16*1024*1024;
+const deferred=task=>setTimeout(task,100);
+export function createMapWarmup({fetcher=(...a)=>fetch(...a),schedule=deferred,allowed=()=>true,maxBytes=limit,requestTimeout=10000}={}){
+  const completed=new Map(),demanded=new Set(),failed=new Set();
+  const all=Object.values(firstViewPackets).flat();
+  const assets=new Set(all),packets=Object.keys(firstViewPackets);
+  let priority=null,active=false,started=false,running=null,scheduled=false,bytes=0;
+  const isAllowed=()=>active&&allowed();
+  function pump(){
+    if(scheduled||running||!isAllowed()||bytes>=maxBytes)return;
+    scheduled=true;
+    schedule(async()=>{
+      scheduled=false;
+      if(!isAllowed()||running)return;
+      const order=[priority,...packets].filter(Boolean);
+      const href=order.flatMap(k=>firstViewPackets[k]||[]).find(x=>!completed.has(x)&&!demanded.has(x)&&!failed.has(x));
+      if(!href)return;
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort('warm-timeout'),requestTimeout);
+      const work=(async()=>{
+        try{
+          const result=await fetcher(href,{signal:controller.signal,priority:'low',credentials:'same-origin'});
+          const length=Number(result.headers.get('content-length'));
+          if(!result.ok||!result.body||length>maxBytes-bytes){void result.body?.cancel();failed.add(href);return null}
+          // Compressed HTTP responses can omit Content-Length. Bound the actual
+          // decoded bytes too, without ever materializing an oversized body.
+          const reader=result.body.getReader(),chunks=[];
+          let size=0;
+          try{
+            for(;;){
+              const {done,value}=await reader.read();
+              if(done)break;
+              size+=value.byteLength;
+              if(size>maxBytes-bytes){await reader.cancel();failed.add(href);return null}
+              chunks.push(value);
+            }
+          }finally{reader.releaseLock()}
+          if(controller.signal.aborted)return null;
+          if(!size){failed.add(href);return null}
+          const body=new Blob(chunks,{type:result.headers.get('content-type')||''});
+          completed.set(href,body);bytes+=body.size;
+          return body;
+        }catch{
+          if(!controller.signal.aborted||controller.signal.reason==='warm-timeout')failed.add(href);
+          return null;
+        }finally{clearTimeout(timeout)}
+      })();
+      running={href,controller,work};
+      await work;running=null;pump();
+    });
+  }
+  return {
+    start(){started=true;active=true;pump()},
+    resume(){if(started){active=true;pump()}},
+    pause(target=null){
+      active=false;priority=target;
+      if(running&&!firstViewPackets[target]?.includes(running.href))running.controller.abort('warm-paused');
+    },
+    async take(href,signal){
+      if(!assets.has(href))return null;
+      signal?.throwIfAborted();
+      demanded.add(href);
+      const body=completed.get(href)||(running?.href===href?await running.work:null);
+      signal?.throwIfAborted();
+      return body||null;
+    }
+  };
+}
+export const mapWarmup=createMapWarmup({allowed:()=>{
+  const connection=globalThis.navigator?.connection;
+  return !globalThis.document?.hidden&&!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType);
+}});
+export async function loadMapTexture(loader,path,signal){
+  const body=await mapWarmup.take(path,signal);
+  if(!body)return loader.loadAsync(path);
+  // Call the same Three ImageLoader on activation, without a speculative decode.
+  const url=URL.createObjectURL(body);
+  try{return await loader.loadAsync(url)}
+  catch{signal?.throwIfAborted();return loader.loadAsync(path)}
+  finally{URL.revokeObjectURL(url)}
+}
