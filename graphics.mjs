@@ -64,7 +64,8 @@ const personMats={
   skin:new THREE.MeshStandardMaterial({color:0xb98262,roughness:.72}),hair:new THREE.MeshStandardMaterial({color:0x221b18,roughness:.92}),
   coat:new THREE.MeshStandardMaterial({color:0x354652,roughness:.9}),
   pants:new THREE.MeshStandardMaterial({color:0x292b30,roughness:.9}),shoe:new THREE.MeshStandardMaterial({color:0x19191c,roughness:.6}),
-  eye:new THREE.MeshStandardMaterial({color:0x24201e,roughness:.45})
+  eye:new THREE.MeshStandardMaterial({color:0x24201e,roughness:.45}),
+  collar:new THREE.MeshStandardMaterial({color:0x64747c,roughness:.88}),seam:new THREE.MeshStandardMaterial({color:0x25343d,roughness:.89})
 };
 // Shared player avatar template.
 let avatarTemplate;
@@ -73,9 +74,17 @@ export function createPerson() {
   const g=new THREE.Group(),m=personMats,body=m.coat;
   mesh(g,sphere,body,0,1.15,0,.218,.33,.133);
   mesh(g,sphere,m.pants,0,.85,0,.18,.17,.12);
+  // Thin lapels, waist seam and shirt collar provide recognisable clothing
+  // silhouettes without replacing the low-cost articulated avatar.
+  for(const sign of [-1,1]){
+    const lapel=mesh(g,new THREE.BoxGeometry(.045,.13,.012),m.collar,sign*.040,1.35,-.127);lapel.rotation.z=sign*.28;
+  }
+  mesh(g,new THREE.BoxGeometry(.009,.29,.009),m.seam,0,1.13,-.137);
+  mesh(g,new THREE.BoxGeometry(.28,.035,.045),m.seam,0,.91,-.112);
   for(const sign of [-1,1]){
     const side=sign<0?'L':'R';
     const shoulder=new THREE.Group();shoulder.name='arm'+side;shoulder.position.set(sign*.17,1.35,0);g.add(shoulder);
+    mesh(shoulder,sphere,body,sign*.012,-.018,0,.076,.082,.069);
     limb(shoulder,[0,0,0],[sign*.08,-.27,0],.073,.056,body);
     const elbow=new THREE.Group();elbow.name='elbow'+side;elbow.position.set(sign*.08,-.27,0);shoulder.add(elbow);
     limb(elbow,[0,0,0],[-sign*.01,-.22,-.05],.056,.044,body);
@@ -84,13 +93,17 @@ export function createPerson() {
     limb(hip,[0,0,0],[sign*.005,-.39,.012],.094,.067,m.pants);
     const knee=new THREE.Group();knee.name='knee'+side;knee.position.set(sign*.005,-.39,.012);hip.add(knee);
     limb(knee,[0,0,0],[sign*.01,-.36,-.012],.067,.049,m.pants);
-    mesh(knee,sphere,m.shoe,sign*.01,-.39,-.077,.075,.057,.145);
-    mesh(g,sphere,m.skin,sign*.12,1.56,0,.029,.052,.028);
-    mesh(g,sphere,m.eye,sign*.049,1.586,-.111,.018,.008,.008);
+    mesh(knee,sphere,m.shoe,sign*.01,-.39,-.085,.075,.057,.145);
+    mesh(knee,sphere,m.seam,sign*.01,-.429,-.091,.077,.018,.138);
+    mesh(g,sphere,m.skin,sign*.115,1.56,0,.021,.039,.021);
+    mesh(g,sphere,m.eye,sign*.047,1.586,-.111,.013,.007,.006);
+    mesh(g,sphere,m.hair,sign*.047,1.604,-.109,.023,.004,.007);
   }
   limb(g,[0,1.39,0],[0,1.52,0],.063,.061,m.skin);
   mesh(g,sphere,m.skin,0,1.59,0,.125,.165,.119);
   mesh(g,sphere,m.hair,0,1.675,.025,.13,.094,.125);
-  mesh(g,sphere,m.skin,0,1.56,-.12,.029,.04,.034);
+  const fringe=mesh(g,sphere,m.hair,-.043,1.663,-.068,.072,.025,.065);fringe.rotation.z=-.22;
+  mesh(g,sphere,m.skin,0,1.56,-.115,.022,.027,.021);
+  mesh(g,sphere,m.seam,0,1.526,-.110,.024,.004,.005);
   avatarTemplate=g;return g.clone(true);
 }
