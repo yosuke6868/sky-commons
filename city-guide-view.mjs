@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {towerCityDirections,compassHeading} from './city-guide.mjs?v=4';
+import {towerCityDirections,compassHeading,nearestCityInHeading} from './city-guide.mjs?v=5';
 
 export function createCityGuide(scene,map,overlay){
   const targets=towerCityDirections(map);
@@ -32,7 +32,8 @@ export function createCityGuide(scene,map,overlay){
   core.renderOrder=4;glow.renderOrder=3;
   scene.add(glow,core);
   const heading=document.createElement('span');heading.className='city-guide-heading';
-  overlay.replaceChildren(heading,...markers.map(m=>m.label));
+  const hint=document.createElement('span');hint.className='city-guide-hint';hint.hidden=true;
+  overlay.replaceChildren(heading,hint,...markers.map(m=>m.label));
   const projected=new THREE.Vector3(),matrix=new THREE.Matrix4();
   let lastHeading='',lastDraw=-Infinity,lastKey='',shown=false;
   function hide(){
@@ -66,6 +67,18 @@ export function createCityGuide(scene,map,overlay){
       label.style.transform='translate('+Math.round(x)+'px,'+Math.round(top)+'px) translate(-50%,-100%)';
       label.hidden=false;placed.push({x,y:top,half});
     }
+    if(placed.length){hint.hidden=true;return}
+    const nearest=nearestCityInHeading(targets,yaw);
+    if(!nearest){hint.hidden=true;return}
+    const {city,delta}=nearest;
+    const elevation=Math.atan2((city.region==='overseas'?1620:910)-camera.position.y,Math.hypot(city.x-camera.position.x,city.z-camera.position.z));
+    const horizontal=Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect);
+    const vertical=Math.abs(elevation-camera.rotation.x)>camera.fov*Math.PI/360*.68;
+    const arrow=Math.abs(delta)<horizontal*.65&&vertical
+      ?(elevation>camera.rotation.x?'↑':'↓'):(delta<0?'←':'→');
+    const text=arrow+' '+city.name+' · '+Math.round(city.distanceKm).toLocaleString('ja-JP')+' km';
+    if(hint.textContent!==text)hint.textContent=text;
+    hint.dataset.region=city.region;hint.hidden=false;
   }
   return {update,dispose(){hide();overlay.replaceChildren()}};
 }
