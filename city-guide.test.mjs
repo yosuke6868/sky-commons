@@ -19,9 +19,10 @@ test('Osaka city beacons use initial shortest-route bearing and geographic dista
   assert.ok(byName.サンパウロ.distanceKm>17500);
   assert.ok(cities.every(c=>Math.abs(Math.hypot(c.x,c.z)-24900)<1e-8));
 });
-test('both city-guide modules are included in the browser distribution',()=>{
+test('all city-guide modules are included in the browser distribution',()=>{
   assert.ok(STATIC_FILES.includes('city-guide.mjs'));
   assert.ok(STATIC_FILES.includes('city-guide-view.mjs'));
+  assert.ok(STATIC_FILES.includes('city-guide-layout.mjs'));
 });
 
 test('all seven towers have city directions calculated from their own site',()=>{
@@ -104,7 +105,10 @@ test('player and city use the same projected label, update at a stationary camer
   remove(){this.parent.children=this.parent.children.filter(value=>value!==this)}});
  globalThis.document={createElement:el};
  try{
-  const overlay=el(),view=createCityGuide(new THREE.Scene(),DEFAULT_MAP,overlay);
+  const overlay=el(),scene=new THREE.Scene(),view=createCityGuide(scene,DEFAULT_MAP,overlay);
+  const resources=[...scene.children,...scene.children.map(child=>child.material),scene.children[0].geometry];
+  const disposed=[];
+  for(const resource of resources)resource.addEventListener('dispose',()=>disposed.push(resource));
   const camera=new THREE.PerspectiveCamera(62,390/844,.06,65000),yaw=-126*Math.PI/180;
   camera.rotation.y=yaw;camera.updateMatrixWorld(true);
   const frame=(now,active=true)=>view.update(camera,yaw,now,390,844,active);
@@ -123,6 +127,9 @@ test('player and city use the same projected label, update at a stationary camer
   view.setPlayerMarkers([{key,names:['player2'],point,distance:403350}]);frame(102);
   assert.deepEqual(label.children.map(row=>row.textContent),['player2 · 約403 km']);
   view.setPlayerMarkers([]);frame(103);assert.ok(!overlay.children.includes(label));
-  view.dispose();assert.equal(overlay.children.length,0);
+  view.dispose();assert.equal(overlay.children.length,0);assert.equal(scene.children.length,0);
+  assert.deepEqual(new Set(disposed),new Set(resources));
+  view.dispose();
+  assert.equal(disposed.length,resources.length,'shared geometry and instances are disposed once');
  }finally{if(prior===undefined)delete globalThis.document;else globalThis.document=prior}
 });
