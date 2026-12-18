@@ -1,8 +1,17 @@
 import * as THREE from 'three';
 import {towerCityDirections,compassHeading,nearestCityInHeading} from './city-guide.mjs?v=5';
+import {guidePixels,placeGuideLabels,guideHintArrow} from './city-guide-layout.mjs?v=1';
 
 export function formatPlayerDistance(distance){
   return distance<1000?'1 km未満':'約'+Math.round(distance/1000).toLocaleString('ja-JP')+' km';
+}
+
+const cityLabelTop=city=>city.region==='overseas'?1580:870;
+const formatCityLabel=city=>city.name+' · '+Math.round(city.distanceKm).toLocaleString('ja-JP')+' km';
+function makeLabel(region){
+  const label=document.createElement('span');
+  label.className='city-guide-label';label.dataset.region=region;label.hidden=true;
+  return label;
 }
 
 export function createCityGuide(scene,map,overlay){
@@ -17,7 +26,7 @@ export function createCityGuide(scene,map,overlay){
   const dummy=new THREE.Object3D(),tint=new THREE.Color();
   const palette={domestic:[0xe4b0ff,0xb35eff],korea:[0xa0ffda,0x39d5a1],overseas:[0xffd58b,0xffa940]};
   const markers=targets.map((city,i)=>{
-    const top=city.region==='overseas'?1580:870, height=top-city.base;
+    const top=cityLabelTop(city), height=top-city.base;
     for(const [mesh,width] of [[core,29],[glow,96]]){
       dummy.position.set(city.x,city.base+height/2,city.z);
       dummy.scale.set(width,height,width);
@@ -25,11 +34,9 @@ export function createCityGuide(scene,map,overlay){
     }
     const [shaft,halo]=palette[city.region];
     core.setColorAt(i,tint.setHex(shaft));glow.setColorAt(i,tint.setHex(halo));
-    const label=document.createElement('span');
-    label.className='city-guide-label';label.dataset.region=city.region;label.hidden=true;
-    const distance=Math.round(city.distanceKm).toLocaleString('ja-JP');
-    label.textContent=city.name+' · '+distance+' km';
-    return {label,point:new THREE.Vector3(city.x,top+40,city.z)};
+    const label=makeLabel(city.region);
+    label.textContent=formatCityLabel(city);
+    return {label,point:new THREE.Vector3(city.x,top+40,city.z),player:false};
   });
   core.instanceMatrix.needsUpdate=glow.instanceMatrix.needsUpdate=true;
   core.instanceColor.needsUpdate=glow.instanceColor.needsUpdate=true;
@@ -49,10 +56,9 @@ export function createCityGuide(scene,map,overlay){
       let marker=playerMarkers.get(key);
       if(marker?.textKey===textKey)continue;
       if(!marker){
-        const label=document.createElement('span');
-        label.className='city-guide-label';label.dataset.region='player';label.hidden=true;
+        const label=makeLabel('player');
         overlay.append(label);
-        marker={label,point};playerMarkers.set(key,marker);
+        marker={label,point,player:true};playerMarkers.set(key,marker);
       }
       marker.textKey=textKey;
       marker.label.replaceChildren(...names.map(name=>{
@@ -81,46 +87,42 @@ export function createCityGuide(scene,map,overlay){
     if(headingText!==lastHeading){heading.textContent=headingText;lastHeading=headingText}
     matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     const candidates=[];
-    for(const m of [...markers,...playerMarkers.values()]){
-      projected.copy(m.point).applyMatrix4(matrix);
-      if(projected.z<-1||projected.z>1||Math.abs(projected.x)>.97||Math.abs(projected.y)>.83){m.label.hidden=true;continue}
-      candidates.push({m,x:(.5+projected.x/2)*w,y:(.5-projected.y/2)*h});
-    }
-    // Give center of view priority; stagger similar bearings without crowding.
-    const isPlayer=m=>m.label.dataset.region==='player';
-    candidates.sort((a,b)=>Number(isPlayer(a.m))-Number(isPlayer(b.m))||Math.abs(a.x-w/2)-Math.abs(b.x-w/2));
-    const placed=[];
-    let cityVisible=false;
-    for(const {m,x,y} of candidates){
-      const label=m.label;
-      // Measure actual label bounds, including multi-player rows. Dimensions
-      // change only on resize or label content changes, never within a frame.
-      label.hidden=false;
-      if(m.measureWidth!==w||m.measureKey!==m.textKey||!m.height){
-        m.half=label.offsetWidth/2;m.height=label.offsetHeight;
-        m.measureWidth=w;m.measureKey=m.textKey;
+    for(const marker of [...markers,...playerMarkers.values()]){
+      const {label,point,player}=marker;
+      const pixel=guidePixels(projected.copy(point).applyMatrix4(matrix),w,h);
+      if(!pixel){label.hidden=true;continue}
+      // Cache actual DOM bounds, including multiple aliases in one cell.
+      if(marker.measureWidth!==w||marker.measureKey!==marker.textKey||!marker.height){
+        label.hidden=false;
+        marker.half=label.offsetWidth/2;marker.height=label.offsetHeight;
+        marker.measureWidth=w;marker.measureKey=marker.textKey;
       }
-      const {half,height}=m;
-      if(x<half+4||x>w-half-4){label.hidden=true;continue}
-      const shifts=isPlayer(m)?[0,-25,25,-50,50,-75,75,-100,100]:[0,-25,-50];
-      const top=shifts.map(dy=>y+dy).find(yy=>yy-height>=108&&yy<h-55&&!placed.some(p=>p.top<yy+5&&p.bottom>yy-height-5&&Math.abs(p.x-x)<p.half+half+5));
-      if(top===undefined){label.hidden=true;continue}
-      label.style.transform='translate('+Math.round(x)+'px,'+Math.round(top)+'px) translate(-50%,-100%)';
-      placed.push({x,top:top-height,bottom:top,half});
-      if(!isPlayer(m))cityVisible=true;
+      candidates.push({marker,player,...pixel,half:marker.half,height:marker.height});
     }
+    const {placed,cityVisible}=placeGuideLabels(candidates,w,h);
+    const visible=new Set();
+    for(const {marker,x,bottom} of placed){
+      const label=marker.label;
+      label.style.transform='translate('+Math.round(x)+'px,'+Math.round(bottom)+'px) translate(-50%,-100%)';
+      label.hidden=false;visible.add(marker);
+    }
+    for(const {marker} of candidates)if(!visible.has(marker))marker.label.hidden=true;
     if(cityVisible){hint.hidden=true;return}
     const nearest=nearestCityInHeading(targets,yaw);
     if(!nearest){hint.hidden=true;return}
     const {city,delta}=nearest;
-    const elevation=Math.atan2((city.region==='overseas'?1620:910)-camera.position.y,Math.hypot(city.x-camera.position.x,city.z-camera.position.z));
-    const horizontal=Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect);
-    const vertical=Math.abs(elevation-camera.rotation.x)>camera.fov*Math.PI/360*.68;
-    const arrow=Math.abs(delta)<horizontal*.65&&vertical
-      ?(elevation>camera.rotation.x?'↑':'↓'):(delta<0?'←':'→');
-    const text=arrow+' '+city.name+' · '+Math.round(city.distanceKm).toLocaleString('ja-JP')+' km';
+    const elevation=Math.atan2(cityLabelTop(city)+40-camera.position.y,Math.hypot(city.x-camera.position.x,city.z-camera.position.z));
+    const arrow=guideHintArrow({delta,elevation,pitch:camera.rotation.x,fov:camera.fov,aspect:camera.aspect});
+    const text=arrow+' '+formatCityLabel(city);
     if(hint.textContent!==text)hint.textContent=text;
     hint.dataset.region=city.region;hint.hidden=false;
   }
-  return {setPlayerMarkers,update,dispose(){hide();playerMarkers.clear();overlay.replaceChildren()}};
+  let disposed=false;
+  function dispose(){
+    if(disposed)return;disposed=true;
+    hide();playerMarkers.clear();overlay.replaceChildren();
+    scene.remove(core,glow);
+    core.dispose();glow.dispose();core.material.dispose();glow.material.dispose();geometry.dispose();
+  }
+  return {setPlayerMarkers,update,dispose};
 }
