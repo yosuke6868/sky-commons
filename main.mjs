@@ -13,6 +13,7 @@ import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
 import {createAmbience,ambienceExposure} from './ambience.mjs';
+import {createCityGuide} from './city-guide-view.mjs?v=1';
 import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
 import {beaconPlacement,createBeacons} from './beacons.mjs?v=18';
 import {attachLocationSender} from './location-entry.mjs?v=18';
@@ -41,7 +42,7 @@ function creditsFor(target,s={loaded:0,ground:0,failed:0}){
 }
 function disposeContext(ctx){
   if(!ctx||ctx.disposed)return;ctx.disposed=true;ctx.peers?.update([],null,0);ctx.beacons?.update([]);
-  ctx.city?.dispose?.();ctx.probes?.dispose?.();ctx.pipeline?.dispose?.();ctx.world?.dispose?.();
+  ctx.cityGuide?.dispose();ctx.city?.dispose?.();ctx.probes?.dispose?.();ctx.pipeline?.dispose?.();ctx.world?.dispose?.();
   // De-duplicate materials, geometry and textures shared inside the scene.
   const geometries=new Set(),materials=new Set(),textures=new Set();
   ctx.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);o.shadow?.map?.dispose()});
@@ -64,6 +65,7 @@ function createContext(target){
   ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
   ctx.probes=createReflectionProbes(renderer,scene,quality,target);ctx.probes.select(target.entryFloor);
   ctx.peers=createPeers(scene,target.floorHeight);ctx.beacons=createBeacons(scene,target.site);
+  if(target.id==='osaka')ctx.cityGuide=createCityGuide(scene,target.site,$('city-guide'));
   return ctx;
   }catch(error){disposeContext(ctx);throw error}
 }
@@ -178,7 +180,9 @@ attachLocationSender(cell=>{
   updateBeacons();alignEntry();
 });
 addEventListener('pagehide',()=>{ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
-let last=performance.now();
+let last=performance.now(), viewWidth=0, viewHeight=0;
+const guideSize=new ResizeObserver(([entry])=>{viewWidth=entry.contentRect.width;viewHeight=entry.contentRect.height});
+guideSize.observe(view);
 function frame(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   const {scene,camera,light,world,player,city,pipeline,probes,peers}=context;
@@ -189,6 +193,7 @@ function frame(now){
   if(now-lastAudio>200){lastAudio=now;const deck=map.deck?.(floor);const roof=map.isRoof(floor);ambience.update(roof?61:60,light.daylight,now/1000,ambienceExposure({roof,x:player.x,z:player.z,width:deck?.width??map.width,depth:deck?.depth??map.depth,round:deck?.shape==='round'}))}
   move(dt);player.y=world.floorHeight(floor);
   camera.position.set(player.x,player.y+1.64,player.z);camera.rotation.order='YXZ';camera.rotation.set(control.pitch,control.yaw,0);camera.updateMatrixWorld();
+  context.cityGuide?.update(camera,control.yaw,now,viewWidth,viewHeight,active());
   if(!switching&&now-lastPose>100){lastPose=now;sendPose()}
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
