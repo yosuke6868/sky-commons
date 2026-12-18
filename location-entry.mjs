@@ -22,6 +22,7 @@ export function stopLocationSharing(message=''){
 }
 function decide(allow){
   if(decided)return;decided=true;
+  document.dispatchEvent(new Event('sky-entry-look'));
   if(consent.open)consent.close();
   // Use the consent gesture itself, before geolocation can open a browser prompt.
   // The view exists even if the renderer has not finished loading.
