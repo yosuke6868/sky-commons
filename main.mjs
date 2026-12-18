@@ -13,7 +13,7 @@ import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
 import {createAmbience,ambienceExposure} from './ambience.mjs';
-import {createCityGuide} from './city-guide-view.mjs?v=1';
+import {createCityGuide} from './city-guide-view.mjs?v=3';
 import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
 import {beaconPlacement,createBeacons} from './beacons.mjs?v=18';
 import {attachLocationSender} from './location-entry.mjs?v=18';
@@ -65,7 +65,7 @@ function createContext(target){
   ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
   ctx.probes=createReflectionProbes(renderer,scene,quality,target);ctx.probes.select(target.entryFloor);
   ctx.peers=createPeers(scene,target.floorHeight);ctx.beacons=createBeacons(scene,target.site);
-  if(target.id==='osaka')ctx.cityGuide=createCityGuide(scene,target.site,$('city-guide'));
+  ctx.cityGuide=createCityGuide(scene,target.site,$('city-guide'));
   return ctx;
   }catch(error){disposeContext(ctx);throw error}
 }

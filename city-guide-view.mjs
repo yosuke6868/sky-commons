@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {cityDirections,compassHeading} from './city-guide.mjs';
+import {cityDirections,compassHeading} from './city-guide.mjs?v=3';
 
 export function createCityGuide(scene,site,overlay){
   const targets=cityDirections(site);
@@ -7,24 +7,29 @@ export function createCityGuide(scene,site,overlay){
   const material=(color,opacity)=>new THREE.MeshBasicMaterial({
     color,opacity,transparent:true,depthWrite:false,toneMapped:false,fog:false
   });
-  const core=new THREE.InstancedMesh(geometry,material(0xffd58b,.82),targets.length);
-  const glow=new THREE.InstancedMesh(geometry,material(0xffa940,.19),targets.length);
+  const core=new THREE.InstancedMesh(geometry,material(0xffffff,.90),targets.length);
+  const glow=new THREE.InstancedMesh(geometry,material(0xffffff,.23),targets.length);
   core.name='World city pillars';glow.name='World city pillar glow';
-  const dummy=new THREE.Object3D();
+  const dummy=new THREE.Object3D(),tint=new THREE.Color();
+  const palette={domestic:[0xe4b0ff,0xb35eff],overseas:[0xffd58b,0xffa940]};
   const markers=targets.map((city,i)=>{
-    const top=1580, height=top-city.base;
+    const domestic=city.region==='domestic';
+    const top=domestic?870:1580, height=top-city.base;
     for(const [mesh,width] of [[core,29],[glow,96]]){
       dummy.position.set(city.x,city.base+height/2,city.z);
       dummy.scale.set(width,height,width);
       dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
     }
+    const [shaft,halo]=palette[city.region];
+    core.setColorAt(i,tint.setHex(shaft));glow.setColorAt(i,tint.setHex(halo));
     const label=document.createElement('span');
-    label.className='city-guide-label';label.hidden=true;
+    label.className='city-guide-label';label.dataset.region=city.region;label.hidden=true;
     const distance=Math.round(city.distanceKm).toLocaleString('ja-JP');
     label.textContent=city.name+' · '+distance+' km';
     return {label,point:new THREE.Vector3(city.x,top+40,city.z)};
   });
   core.instanceMatrix.needsUpdate=glow.instanceMatrix.needsUpdate=true;
+  core.instanceColor.needsUpdate=glow.instanceColor.needsUpdate=true;
   core.renderOrder=4;glow.renderOrder=3;
   scene.add(glow,core);
   const heading=document.createElement('span');heading.className='city-guide-heading';
