@@ -1,3 +1,4 @@
+import {loadMapTexture} from './warm-map-assets.mjs';
 import {fetchAsset,retryTilePlugin} from './asset-fetch.mjs';
 // Tokyo survey meshes and aerial photographs, shared by both Tokyo locations.
 // Only the origin differs. No synthetic buildings or streets are generated.
@@ -126,7 +127,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
   const loader=new THREE.TextureLoader();
   let elevation=null;
   async function dem(){
-    try{const image=await loader.loadAsync('/assets/tokyo-dem-13.png');const c=document.createElement('canvas');c.width=768;c.height=512;const ctx=c.getContext('2d');ctx.drawImage(image.image,0,0);elevation=ctx.getImageData(0,0,c.width,c.height).data;image.dispose()}catch{}
+    try{const image=await loadMapTexture(loader,'/assets/tokyo-dem-13.png',controller.signal);const c=document.createElement('canvas');c.width=768;c.height=512;const ctx=c.getContext('2d');ctx.drawImage(image.image,0,0);elevation=ctx.getImageData(0,0,c.width,c.height).data;image.dispose()}catch{}
   }
   function height(x,y,z){
     const u=(x/2**(z-13)-7274)*256,v=(y/2**(z-13)-3225)*256;
@@ -137,8 +138,8 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
   async function mosaic(spec,far=false){
     const {z,x,y,side}=spec;
     try{
-      const day=await loader.loadAsync(far?'/assets/tokyo-aerial-12.webp':'/assets/tokyo-day-'+z+'.webp');
-      const night=far?null:await loader.loadAsync('/assets/tokyo-night-'+z+'.webp');
+      const day=await loadMapTexture(loader,far?'/assets/tokyo-aerial-12.webp':'/assets/tokyo-day-'+z+'.webp',controller.signal);
+      const night=far?null:await loadMapTexture(loader,'/assets/tokyo-night-'+z+'.webp',controller.signal);
       if(disposed){day.dispose();night?.dispose();return}
       for(const t of [day,night])if(t){t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=quality.anisotropy}
       const n=far?48:96,pos=[],uv=[],idx=[];
