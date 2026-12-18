@@ -46,7 +46,7 @@ export function landscape(scene,light,{includeTower=true,groundY=-430}={}) {
 }
 
 export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new Date(),'day'),onVisualChange=()=>{}}={}) {
-  const mat = materials(quality,onVisualChange), interactables = [], colliders = [];
+  const mat = materials(quality,onVisualChange), interactables = [], colliders = [], windowPosts = [];
   const root = new THREE.Group(); root.name = 'commons-architecture'; scene.add(root);
   const updateLandscape=landscape(scene,light);
   const hemisphere=new THREE.HemisphereLight(0xdceaff, 0x988779, .14+.38*light.daylight);scene.add(hemisphere);
@@ -136,11 +136,13 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
         attachBox(root,mat.nwFrame,-WIDTH/4,y+.045,z,WIDTH/2,.09,.25);
       }else attachBox(root, mat.glass, 0, y + wallH / 2, z, WIDTH - .2, wallH, .055);
       attachBox(root, mat.trim, 0, y + wallH, z, WIDTH, .085, .14);
-      for (let x = -WIDTH / 2; x <= WIDTH / 2; x += WIDTH / 8)
+      for (let x = -WIDTH / 2; x <= WIDTH / 2; x += WIDTH / 8){
+        windowPosts.push({floor,x,z});
         if(nw&&x<0){
           attachBox(root,mat.nwFrame,x,y+wallH/2,z+.04,.095,wallH,.22);
           for(const dx of [-.057,.057])attachBox(root,mat.nwGasket,x+dx,y+wallH/2,z+.10,.018,wallH,.045);
         }else attachBox(root, mat.trim, x, y + wallH / 2, z, .075, wallH, .16);
+      }
     }
     for (const x of [-WIDTH / 2, WIDTH / 2]) {
       const nw=floor===60&&x<0;
@@ -150,11 +152,13 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
         attachBox(root,mat.nwFrame,x,y+.045,-DEPTH/4,.25,.09,DEPTH/2);
       }else attachBox(root, mat.glass, x, y + wallH / 2, 0, .055, wallH, DEPTH - .2);
       attachBox(root, mat.trim, x, y + wallH, 0, .14, .085, DEPTH);
-      for (let z = -DEPTH / 2; z <= DEPTH / 2; z += DEPTH / 6)
+      for (let z = -DEPTH / 2; z <= DEPTH / 2; z += DEPTH / 6){
+        windowPosts.push({floor,x,z});
         if(nw&&z<0){
           attachBox(root,mat.nwFrame,x+.04,y+wallH/2,z,.22,wallH,.095);
           for(const dz of [-.057,.057])attachBox(root,mat.nwGasket,x+.10,y+wallH/2,z+dz,.045,wallH,.018);
         }else attachBox(root, mat.trim, x, y + wallH / 2, z, .13, wallH, .075);
+      }
     }
     if (floor < 61) {
       // Ceiling soffits, structural pillars, and continuous illuminated circulation.
@@ -602,5 +606,5 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     lightFloor(activeFloor);
   }
   updateLight();
-  return { dispose(){closed=true;mat.dispose();visualAssets.clear()},updateLight, interactables, colliders, floorHeight, spawn, spawnYaw: viewForFloor(60).yaw, spawnPitch: viewForFloor(60).pitch, viewForFloor, walkable, lightFloor };
+  return { dispose(){closed=true;mat.dispose();visualAssets.clear()},updateLight, interactables, colliders, windowPosts, floorHeight, spawn, spawnYaw: viewForFloor(60).yaw, spawnPitch: viewForFloor(60).pitch, viewForFloor, walkable, lightFloor };
 }

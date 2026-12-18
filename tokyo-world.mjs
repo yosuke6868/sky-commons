@@ -132,7 +132,7 @@ function makeRegionalTower(scene,map,light){
   return {update(){panes.visible=light.night>.08;lit.emissiveIntensity=light.night*1.2;beacon.emissiveIntensity=light.night*1.7}};
 }
 export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}){
-  const isTower=map.id==='tokyo-tower',regional=!!map.region,root=new THREE.Group(),colliders=[],interactables=[];
+  const isTower=map.id==='tokyo-tower',regional=!!map.region,root=new THREE.Group(),colliders=[],interactables=[],windowPosts=[];
   root.name=map.id+' architecture';scene.add(root);
   const mat=materials(quality,onVisualChange),updateLandscape=landscape(scene,light,{includeTower:false,groundY:-map.site.height-45});
   const hemi=new THREE.HemisphereLight(0xdceaff,0x988779,.4),sun=new THREE.DirectionalLight(0xffebd6,1.12);
@@ -179,6 +179,7 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
         attachBox(root,mat.nwGasket,x*.996,y+h-.155,z*.996,w,.032,.045,theta);
         attachBox(root,mat.metal,x*.985,y+.20,z*.985,w,.045,.13,theta);attachBox(root,frame,x,y+h-.07,z,w,.14,.20,theta);
         attachBox(root,frame,x-dx/2,y+h/2,z-dz/2,isTower?.10:.14,h,.15);
+        windowPosts.push({floor,x:x-dx/2,z:z-dz/2});
         attachBox(root,accent,x,y+.90,z,w,.065,.075,theta);
         attachBox(root,glow,x*.96,y+h-.12,z*.96,w-.12,.04,.085,theta);
       }
@@ -281,5 +282,5 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
   }
   const spawn=floor=>{const p=map.spawnPose(floor);return new THREE.Vector3(p.x,p.y,p.z)};
   lightFloor(map.entryFloor);updateLight();
-  return {dispose(){mat.dispose()},spawn,spawnYaw:map.viewForFloor(map.entryFloor).yaw,spawnPitch:map.viewForFloor(map.entryFloor).pitch,viewForFloor:map.viewForFloor,floorHeight:map.floorHeight,walkable:map.walkable,lightFloor,updateLight,colliders,interactables};
+  return {dispose(){mat.dispose()},spawn,spawnYaw:map.viewForFloor(map.entryFloor).yaw,spawnPitch:map.viewForFloor(map.entryFloor).pitch,viewForFloor:map.viewForFloor,floorHeight:map.floorHeight,walkable:map.walkable,lightFloor,updateLight,colliders,windowPosts,interactables};
 }
