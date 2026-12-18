@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAPS,nextMap} from './maps.mjs';
-import {createArrival,journey,replaceTowerContext} from './tower-transition.mjs';
+import {createArrival,journey,replaceTowerContext,arrivalDeadline} from './tower-transition.mjs';
 test('old scene resources are released before new allocation',()=>{
  const old={target:'osaka'},events=[];
  const result=replaceTowerContext({previous:old,target:'tokyo',capture:x=>x,dispose:x=>events.push('dispose '+x.target),create:target=>{events.push('create '+target);return {target}},restore(){assert.fail()}});
@@ -73,4 +73,38 @@ test('Osaka requires two different nearby tiles on each confirming frame',()=>{
   assert.equal(draw(a,b),'街並みを読み込み中');
   assert.equal(draw(a,c),'描画を確認中');
   assert.equal(draw(b,c),'ready');
+});
+
+test('arrival gives prepared layers one final window without shortening the deadline',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let errors=0;
+  const start=arrival=>arrivalDeadline(arrival,()=>errors++);
+  const waiting={pending:true};
+  start(waiting);
+  t.mock.timers.tick(19999);
+  assert.equal(errors,0);
+  t.mock.timers.tick(1);
+  assert.equal(errors,1);
+
+  const ready={pending:false};
+  start(ready);
+  t.mock.timers.tick(19999);
+  assert.equal(errors,1);
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(4999);
+  assert.equal(errors,1);
+  t.mock.timers.tick(1);
+  assert.equal(errors,2);
+
+  const cancel=start(waiting);
+  t.mock.timers.tick(19999);
+  waiting.pending=false;
+  t.mock.timers.tick(1);
+  cancel();
+  t.mock.timers.tick(5001);
+  assert.equal(errors,2);
+  const finishImmediately=start(ready);
+  finishImmediately();
+  t.mock.timers.tick(25000);
+  assert.equal(errors,2);
 });

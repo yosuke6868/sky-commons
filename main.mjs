@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
-import {replaceTowerContext,createArrival,journey} from './tower-transition.mjs';
+import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs';
 import {createAdaptiveQuality} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
@@ -146,7 +146,7 @@ function setProgress(message){
   if(statusText.textContent!==message)statusText.textContent=message;
 }
 function failTrip(error){
-  clearTimeout(trip.timer);
+  trip.cancelDeadline?.();
   trip.phase='error';panel.dataset.failed='true';
   console.warn('Tower transition failed',error);
   setProgress('景観を読み込めませんでした');
@@ -155,7 +155,7 @@ function failTrip(error){
   $('trip-retry').focus({preventScroll:true});
 }
 function finishTrip(){
-  clearTimeout(trip.timer);
+  trip.cancelDeadline?.();
   rememberDestination();
   context.arrival.release();
   trip=null;panel.hidden=true;switching=false;nextButton.disabled=false;
@@ -192,8 +192,7 @@ async function prepareTrip(back=false){
     else alignEntry();
     if(result.restored)return failTrip(result.error);
     trip.phase='drawing';
-    trip.timer=setTimeout(()=>failTrip('timeout'),20000);
-    trip.confirming=false;
+    trip.cancelDeadline=arrivalDeadline(context.arrival,()=>failTrip('timeout'));
   }catch(error){failTrip(error)}
 }
 function switchTower(){
@@ -237,7 +236,7 @@ attachLocationSender(cell=>{
   ownCell=cell;room?.sendLocation(cell);
   updateBeacons();alignEntry();
 });
-addEventListener('pagehide',()=>{clearTimeout(trip?.timer);trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
+addEventListener('pagehide',()=>{trip?.cancelDeadline?.();trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
 let warmReady=false;
 let last=performance.now(), viewWidth=0, viewHeight=0;
 const guideSize=new ResizeObserver(([entry])=>{viewWidth=entry.contentRect.width;viewHeight=entry.contentRect.height});
@@ -277,16 +276,7 @@ function renderFrame(now){
     const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0);
     if(result==='error')failTrip('initial assets');
     else if(result==='ready')finishTrip();
-    else {
-      if(result==='描画を確認中'&&!trip.confirming){
-        // Shader compilation can occupy most of the initial deadline.
-        // Allow one bounded confirmation window, never a minimum duration.
-        trip.confirming=true;
-        clearTimeout(trip.timer);
-        trip.timer=setTimeout(()=>failTrip('frame timeout'),5000);
-      }
-      setProgress(result);
-    }
+    else setProgress(result);
   }
   if(!warmReady&&active()&&!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0){
     warmReady=true;

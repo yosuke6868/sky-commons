@@ -65,3 +65,13 @@ export function createArrival(camera,minimum=1){
     }
   };
 }
+
+// Let ready geometry finish rendering even if shader compilation occupied
+// the main thread. Never shorten the asset deadline or renew the grace period.
+export function arrivalDeadline(arrival,fail){
+  let timer=setTimeout(()=>{
+    if(arrival.failed||arrival.pending)return fail();
+    timer=setTimeout(fail,5000);
+  },20000);
+  return ()=>clearTimeout(timer);
+}
