@@ -50,3 +50,6 @@
 
 .city-guide-label[data-region=domestic]{background:#21142dee;border-color:#d7a2ff9c;color:#edc8ff}
 .city-guide-label[data-region=domestic]:after{border-color:#e4b0ff}
+
+.city-guide-label[data-region=korea]{background:#103126ee;border-color:#85f0c49c;color:#b3ffe0}
+.city-guide-label[data-region=korea]:after{border-color:#a0ffda}

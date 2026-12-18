@@ -11,10 +11,9 @@ export function createCityGuide(scene,map,overlay){
   const glow=new THREE.InstancedMesh(geometry,material(0xffffff,.23),targets.length);
   core.name='World city pillars';glow.name='World city pillar glow';
   const dummy=new THREE.Object3D(),tint=new THREE.Color();
-  const palette={domestic:[0xe4b0ff,0xb35eff],overseas:[0xffd58b,0xffa940]};
+  const palette={domestic:[0xe4b0ff,0xb35eff],korea:[0xa0ffda,0x39d5a1],overseas:[0xffd58b,0xffa940]};
   const markers=targets.map((city,i)=>{
-    const domestic=city.region==='domestic';
-    const top=domestic?870:1580, height=top-city.base;
+    const top=city.region==='overseas'?1580:870, height=top-city.base;
     for(const [mesh,width] of [[core,29],[glow,96]]){
       dummy.position.set(city.x,city.base+height/2,city.z);
       dummy.scale.set(width,height,width);
