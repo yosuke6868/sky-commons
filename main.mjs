@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
+import {createAdaptiveQuality} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
 import {createTokyoWorld} from './tokyo-world.mjs';
@@ -21,6 +22,7 @@ let storage;try{storage=globalThis.localStorage}catch{}
 let map=initialMap(params,storage),room,floor=map.entryFloor,lastPose=0,snapshot={players:[],count:0},lastCells=[];
 let switching=false,renderer,context,visualRevision=0,probeRevision=0,lastLight=-Infinity,lastAudio=-Infinity,lastProbeLight=0;
 const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory||4,cores:navigator.hardwareConcurrency||4,requested:params.get('quality')});
+const adaptive=createAdaptiveQuality({maximum:Math.min(devicePixelRatio||1,quality.pixelRatio),enabled:!['low','medium','high'].includes(params.get('quality'))});
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 document.documentElement.dataset.quality=quality.name;
 try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:quality.name==='high'?'high-performance':'default'});configureRenderer(renderer,quality);view.append(renderer.domElement)}catch(e){$('connection').textContent='3D描画を開始できません';throw e}
@@ -108,10 +110,11 @@ function interact(){if(findLift())openDialog(lift)}
 function move(dt){if(active())movePlayer(context.player,context.world.colliders,floor,control.move,control.yaw,dt,map.walkable)}
 function poseState(){const {player,world}=context;return {x:player.x,y:world.floorHeight(floor),z:player.z,yaw:control.yaw,floor,mapId:map.id}}
 function sendPose(){room?.sendPose(poseState())}
+function applyResolution(ratio){renderer.setPixelRatio(ratio);context.pipeline.setPixelRatio?.(ratio);context.city.resize();document.documentElement.dataset.renderRatio=ratio.toFixed(2)}
 function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
 async function switchTower(){
   if(!active()||MAPS.length<2)return;
-  switching=true;control.reset();nextButton.disabled=true;nextButton.textContent='移動中…';
+  switching=true;adaptive.reset();control.reset();nextButton.disabled=true;nextButton.textContent='移動中…';
   // Give the browser one paint for progress, then atomically swap the scene.
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const target=nextMap(map.id),previous=context;
@@ -119,13 +122,13 @@ async function switchTower(){
     const prepared=createContext(target);context=prepared;map=target;floor=map.entryFloor;
     snapshot={players:[],count:0};$('connection').textContent='接続中…';prepared.beacons.update(lastCells);
     lastProbeLight=prepared.light.daylight;lastLight=-Infinity;lastAudio=-Infinity;visualRevision=0;probeRevision=0;
-    renderMapUI();resize();sendPose();disposeContext(previous);
+    renderMapUI();resize();applyResolution(adaptive.ratio);sendPose();disposeContext(previous);
   }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗'}
   finally{switching=false;nextButton.disabled=false;nextButton.textContent='タワー移動';control.reset();if(desktop.matches)control.lock()}
 }
 nextButton.addEventListener('click',switchTower);
 addEventListener('keydown',event=>{if(event.code==='KeyT'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&active()){event.preventDefault();void switchTower()}});
-renderMapUI();resize();addEventListener('resize',resize);
+renderMapUI();resize();applyResolution(adaptive.ratio);addEventListener('resize',resize);
 // Same transport and location consent across every scene.
 room=connectRoom({mapId:map.id,onSnapshot:applySnapshot,onStatus(status){
   if(status!=='connected'){snapshot={players:[],count:0};lastCells=[];context.beacons.update([])}
@@ -141,7 +144,7 @@ lift.addEventListener('click',event=>{
 function ensureAmbience(){if(!ambience.running)ambience.start()}
 ensureAmbience();
 for(const event of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(event,ensureAmbience,{passive:true});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)ensureAmbience()});
+document.addEventListener('visibilitychange',()=>{adaptive.reset();if(!document.hidden)ensureAmbience()});
 attachLocationSender(cell=>room?.sendLocation(cell));
 addEventListener('pagehide',()=>{ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
 let last=performance.now();
@@ -158,6 +161,7 @@ function frame(now){
   if(!switching&&now-lastPose>100){lastPose=now;sendPose()}
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
+  if(!switching&&!document.hidden){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
   probes.update(now);peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();pipeline.render(dt);
   requestAnimationFrame(frame)
 }
