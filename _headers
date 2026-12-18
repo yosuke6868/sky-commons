@@ -49,3 +49,5 @@
   Cache-Control: no-store
 /ambience.mjs
   Cache-Control: no-store
+/city-guide-view.mjs
+  Cache-Control: no-store
