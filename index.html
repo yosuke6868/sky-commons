@@ -14,10 +14,20 @@
   if(requestedSkyMap==='osaka'||(!requestedSkyMap&&(!rememberedSkyMap||rememberedSkyMap==='osaka'))){
     const core=document.createElement('link');
     core.rel='modulepreload';core.href='/vendor/three/build/three.core.js';document.head.append(core);
+    // These same-origin bytes are used by the normal skyline/DRACO loaders.
+    // Keep the first scene's scripts ahead of these speculative requests.
+    const decoder='/vendor/three/examples/jsm/libs/draco/gltf/';
+    const skyline=['/assets/night-overview/skyline.json','/assets/night-overview/27128_chuo-ku.b3dm'];
+    const draco=typeof WebAssembly==='object'?['draco_wasm_wrapper.js','draco_decoder.wasm']:['draco_decoder.js'];
+    for(const href of [...skyline,...draco.map(name=>decoder+name)]){
+      const next=document.createElement('link');
+      next.rel='preload';next.as='fetch';next.crossOrigin='anonymous';
+      next.fetchPriority='low';next.href=href;document.head.append(next);
+    }
   }
 </script>
 <script type="module" src="location-entry.mjs?v=18"></script>
-<script type="module" src="main.mjs?v=33"></script>
+<script type="module" src="main.mjs?v=34"></script>
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>
