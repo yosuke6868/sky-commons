@@ -9,3 +9,8 @@ test('network errors are bounded and aborted scenes do not retry',async()=>{
  let n=0;await assert.rejects(fetchAsset('test',{}, {delay:0,fetcher:async()=>{n++;throw Error('network')}}));assert.equal(n,2);
  const controller=new AbortController();n=0;await assert.rejects(fetchAsset('test',{signal:controller.signal},{delay:0,fetcher:async()=>{n++;controller.abort();throw controller.signal.reason}}));assert.equal(n,1);
 });
+test('header timeout is cancelled after response so later body consumption is safe',async()=>{
+ let signal;
+ const response=await fetchAsset('test',{}, {timeout:20,fetcher:async(_,{signal:s})=>{signal=s;return new Response('data')}});
+ await new Promise(r=>setTimeout(r,40));assert.equal(signal.aborted,false);assert.equal(await response.text(),'data');
+});

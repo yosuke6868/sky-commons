@@ -75,8 +75,8 @@ export function materials(quality,onVisualChange) {
   };
   result.nwFrame=m(0x45494b,.43,.70);result.nwFrame.envMapIntensity=.48;result.nwFrame.name="60F NW aluminium";
   result.nwGasket=m(0x171a1b,.88,0);result.nwGasket.name="60F NW gasket";
-  result.nwGlass=new THREE.MeshPhysicalMaterial({color:0xc1d6dc,transparent:true,opacity:.027,
-    roughness:.20,metalness:0,side:THREE.DoubleSide,depthWrite:false,envMapIntensity:.10});
+  result.nwGlass=new THREE.MeshPhysicalMaterial({color:0xc1d6dc,transparent:true,opacity:.045,
+    roughness:.13,metalness:.06,side:THREE.DoubleSide,depthWrite:false,envMapIntensity:.28});
   // Local CC0 photograph-derived PBR sets. Keep the original procedural texture
   // as a fallback until each complete set is ready; no remote runtime dependency.
   if(globalThis.document){
