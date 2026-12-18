@@ -22,26 +22,85 @@ test('transport follows existing rotation and works in reverse',()=>{
   assert.equal(journey('tokyo-tower','azabudai').mode,'scooter');
   assert.equal(journey('lotte-world-tower','azabudai').route,'ソウル → 東京');
 });
-test('require consecutive main camera draws of both initial layers',()=>{
-  const camera={},arrival=createArrival(camera),near={},floor={};
-  let texture=false;
-  arrival.watch(near,'buildings');
-  arrival.watch(floor,'ground',()=>texture);
-  function frame(view,valid=true){
+function fixture(osaka=false,needsDetail){
+  const camera={},arrival=createArrival(camera,{osaka,needsDetail});
+  const buildings=[{},{},{},{}],ground=[{},{}];
+  for(const mesh of buildings)arrival.watch(mesh,'buildings',undefined,mesh,'first');
+  for(const mesh of ground)arrival.watch(mesh,'ground');
+  function frame(now,{view=camera,city=buildings,land=ground,revision=0,valid=true}={}){
     arrival.begin();
-    near.onAfterRender(null,null,view);
-    floor.onAfterRender(null,null,camera);
-    return arrival.finish(valid);
+    for(const mesh of [...city,...land])mesh.onAfterRender(null,null,view);
+    return arrival.finish(valid,now,revision);
   }
-  assert.equal(frame(camera),'地面を読み込み中');
-  texture=true;
-  assert.equal(frame({}),'街並みを読み込み中');
-  assert.equal(frame(camera),'描画を確認中');
-  assert.notEqual(frame(camera,false),'ready');
-  assert.equal(frame(camera),'描画を確認中');
-  assert.equal(frame(camera),'ready');
+  return {arrival,buildings,ground,frame};
+}
+
+test('heartbeat during discovery, then require main-camera draws of both bands and three models',()=>{
+  const {arrival,frame,ground,buildings}=fixture();
+  const now=performance.now()+1000;
+  assert.equal(arrival.shouldRender(now),true);
+  assert.equal(arrival.shouldRender(now+649),false);
+  assert.equal(arrival.shouldRender(now+650),true);
+  assert.equal(frame(0),'街並みを読み込み中');
+  arrival.watch({},'buildings',undefined,{},'second');
+  assert.equal(arrival.shouldRender(now+651),true);
+  assert.equal(frame(10,{view:{}}),'街並みを読み込み中');
+  assert.equal(frame(20,{city:buildings.slice(0,2)}),'街並みを読み込み中');
+  assert.equal(frame(30,{land:[ground[0]]}),'地面を読み込み中');
+  assert.equal(frame(40),'描画を確認中');
+  assert.equal(frame(150),'描画を確認中');
+  assert.equal(frame(151,{valid:false}),'地面を読み込み中');
+  assert.equal(frame(160),'描画を確認中');
+  assert.equal(frame(210),'描画を確認中');
+  assert.equal(frame(260),'ready');
+});
+
+test('replacement, visual changes and visible texture loading restart stability',()=>{
+  const {arrival,frame,buildings}=fixture();
+  const surface={material:{userData:{arrivalTexture:'loading'}}};
+  arrival.watch({},'buildings',undefined,{},'second');
+  arrival.watch(surface,'surface');
+  const city=[...buildings,surface];
+  assert.equal(frame(0,{city}),'展望室を準備中');
+  surface.material.userData.arrivalTexture='ready';
+  frame(10,{city});frame(60,{city});
+  city[0]={};arrival.watch(city[0],'buildings');
+  assert.equal(frame(110,{city}),'描画を確認中');
+  frame(160,{city});
+  assert.equal(frame(210,{city,revision:1}),'描画を確認中');
+  surface.material.userData.arrivalTexture='failed';
+  for(let i=1;i<=6;i++)assert.equal(frame(210+i),i===6?'ready':'描画を確認中');
+  assert.equal(frame(220,{city}),'error');
+});
+
+test('Osaka counts unique models and requires a ready ground material',()=>{
+  const {arrival,frame,buildings}=fixture(true);
+  let ready=false;
+  const tile={},land=[{}];
+  arrival.watch(tile,'buildings',undefined,buildings[0]);
+  arrival.watch(land[0],'ground',()=>ready);
+  assert.equal(frame(0,{city:[tile,...buildings.slice(0,2)]}),'街並みを読み込み中');
+  assert.equal(frame(10,{land}),'地面を読み込み中');
+  ready=true;
+  assert.equal(frame(20,{land}),'描画を確認中');
+  frame(70,{land});
+  assert.equal(frame(120,{land}),'ready');
   arrival.fail();
-  assert.equal(frame(camera),'error');
+  assert.equal(frame(130,{land}),'error');
+});
+
+test('day aerial detail must draw or reach the fallback, then remain stable',()=>{
+  let waiting=true;
+  const {arrival,frame,ground}=fixture(true,()=>waiting);
+  const detail={};arrival.watch(detail,'detail');
+  assert.equal(frame(0),'地面を読み込み中');
+  const land=[...ground,detail];
+  frame(30,{land});frame(80,{land});
+  assert.equal(frame(130,{land}),'ready');
+  waiting=false;
+  assert.equal(frame(140),'描画を確認中');
+  frame(190);
+  assert.equal(frame(240),'ready');
 });
 
 test('release resumes distant work and removes render hooks even on cancellation',async()=>{
@@ -51,28 +110,12 @@ test('release resumes distant work and removes render hooks even on cancellation
   assert.ok(arrival.pending);
   assert.notEqual(mesh.onAfterRender,original);
   arrival.watch({},'ground');
-  assert.ok(!arrival.pending);
+  assert.ok(arrival.pending);
   arrival.release();
   await arrival.revealed;
   assert.equal(mesh.onAfterRender,original);
   arrival.watch(mesh,'buildings');
   assert.equal(mesh.onAfterRender,original);
-});
-
-test('Osaka requires two different nearby tiles on each confirming frame',()=>{
-  const camera={},arrival=createArrival(camera,2),a={},b={},c={},ground={},tile={};
-  arrival.watch(a,'buildings',undefined,tile);
-  arrival.watch(b,'buildings',undefined,tile);
-  arrival.watch(c,'buildings');
-  arrival.watch(ground,'ground');
-  function draw(...meshes){
-    arrival.begin();
-    for(const mesh of [ground,...meshes])mesh.onAfterRender(null,null,camera);
-    return arrival.finish(true);
-  }
-  assert.equal(draw(a,b),'街並みを読み込み中');
-  assert.equal(draw(a,c),'描画を確認中');
-  assert.equal(draw(b,c),'ready');
 });
 
 test('arrival gives prepared layers one final window without shortening the deadline',t=>{

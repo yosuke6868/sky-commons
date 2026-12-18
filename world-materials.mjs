@@ -102,6 +102,7 @@ export function materials(quality,onVisualChange) {
   if(globalThis.document){
     const loader=new THREE.TextureLoader(),cache=new Map();
     const apply=(material,key,tint,scale=1)=>{
+      material.userData.arrivalTexture='loading';
       if(!cache.has(key)){
         cache.set(key,Promise.all(['color','normal','roughness'].map(kind=>loader.loadAsync('/assets/pbr/'+key+'-'+kind+'.webp').then(t=>{
           scope.own(t);
@@ -113,8 +114,12 @@ export function materials(quality,onVisualChange) {
         if(scope.closed)return;
         material.map=color;material.normalMap=normal;material.roughnessMap=roughness;
         material.bumpMap=null;material.normalScale.set(scale,scale);material.color.setHex(tint);
+        material.userData.arrivalTexture='ready';
         material.needsUpdate=true;onVisualChange();
-      }).catch(e=>console.warn('PBR fallback',key,e));
+      }).catch(e=>{
+        material.userData.arrivalTexture='failed';
+        console.warn('PBR fallback',key,e);
+      });
     };
     apply(result.stone,'stone',0xe3ded3,.48);
     apply(result.nwStone,'stone',0xd2cabe,.22);
