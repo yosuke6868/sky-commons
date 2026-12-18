@@ -24,10 +24,20 @@
       next.rel='preload';next.as='fetch';next.crossOrigin='anonymous';
       next.fetchPriority='low';next.href=href;document.head.append(next);
     }
+    // Scout the first ground layers during the location dialog. The same
+    // anonymous image requests are consumed by Three's normal image loader.
+    const skyConnection=globalThis.navigator?.connection;
+    if(!skyConnection?.saveData&&!['slow-2g','2g','3g'].includes(skyConnection?.effectiveType)){
+      for(const href of ['/assets/osaka-day-overview-12.webp','/assets/osaka-night-12.webp','/assets/osaka-night-14.webp']){
+        const next=document.createElement('link');
+        next.rel='preload';next.as='image';next.crossOrigin='anonymous';next.fetchPriority='low';
+        next.href=href;document.head.append(next);
+      }
+    }
   }
 </script>
-<script type="module" src="location-entry.mjs?v=18"></script>
-<script type="module" src="main.mjs?v=34"></script>
+<script type="module" src="location-entry.mjs?v=19"></script>
+<script type="module" src="main.mjs?v=37"></script>
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>

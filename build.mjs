@@ -5,7 +5,7 @@ const root=new URL('./',import.meta.url);const dir=new URL('dist/',root);
 await rm(dir,{recursive:true,force:true});await mkdir(dir,{recursive:true});
 for(const name of STATIC_FILES)await cp(new URL(name,root),new URL(name,dir));
 await cp(new URL('assets/',root),new URL('assets/',dir),{recursive:true});
-await build({entryPoints:[new URL('city.mjs',root).pathname],outfile:new URL('city-runtime.mjs',dir).pathname,bundle:true,format:'esm',external:['three','three/*'],target:'es2022',minify:true});
+await build({entryPoints:[new URL('city.mjs',root).pathname],outfile:new URL('city-runtime.mjs',dir).pathname,bundle:true,format:'esm',external:['three','three/*','./warm-map-assets.mjs'],target:'es2022',minify:true});
 await cp(new URL('network-worker.mjs',root),new URL('network.mjs',dir));
 await mkdir(new URL('vendor/three/build/',dir),{recursive:true});
 for(const name of ['three.module.js','three.core.js'])await cp(new URL('node_modules/three/build/'+name,root),new URL('vendor/three/build/'+name,dir));

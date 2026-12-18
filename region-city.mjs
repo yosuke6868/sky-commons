@@ -1,3 +1,4 @@
+import {loadMapTexture} from './warm-map-assets.mjs';
 import {fetchAsset} from './asset-fetch.mjs';
 // Cached regional city renderer: real survey/footprint geometry plus georeferenced
 // ground imagery. The renderer does not invent street or building positions.
@@ -82,7 +83,7 @@ export function createRegionalCity(scene,camera,renderer,{map,quality,light,onSt
  let elevation=null,ds=null;
  async function dem(){
   try{
-   ds=await json(key+'-dem.json');const tex=await loader.loadAsync('/assets/'+key+'-dem-13.png');
+   ds=await json(key+'-dem.json');const tex=await loadMapTexture(loader,'/assets/'+key+'-dem-13.png',controller.signal);
    if(disposed){tex.dispose();return}
    const c=document.createElement('canvas');c.width=ds.width;c.height=ds.height;const ctx=c.getContext('2d');ctx.drawImage(tex.image,0,0);elevation=ctx.getImageData(0,0,c.width,c.height).data;tex.dispose();
   }catch(e){if(!disposed)console.warn('Regional elevation fallback',e)}
@@ -98,7 +99,7 @@ export function createRegionalCity(scene,camera,renderer,{map,quality,light,onSt
  async function mosaic(spec){
   const {z,x,y,side}=spec;let day,night;
   try{
-   [day,night]=await Promise.all([loader.loadAsync('/assets/'+key+'-day-'+z+'.webp'),loader.loadAsync('/assets/'+key+'-night-'+z+'.webp')]);
+   [day,night]=await Promise.all([loadMapTexture(loader,'/assets/'+key+'-day-'+z+'.webp',controller.signal),loadMapTexture(loader,'/assets/'+key+'-night-'+z+'.webp',controller.signal)]);
    if(disposed){day.dispose();night.dispose();return}
    for(const t of [day,night]){t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=quality.anisotropy}
    const n=z<=12?48:96,pos=[],uv=[],idx=[];
