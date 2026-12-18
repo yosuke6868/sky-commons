@@ -12,7 +12,10 @@ export const firstViewPackets=Object.freeze(Object.fromEntries(Object.entries({
 }).map(([k,v])=>[k,Object.freeze(v)])));
 export const packetFor=map=>map.id==='osaka'?null:map.region||'tokyo';
 const limit=16*1024*1024;
-const deferred=task=>setTimeout(task,100);
+const deferred=task=>setTimeout(()=>{
+  if(typeof globalThis.requestIdleCallback==='function')globalThis.requestIdleCallback(task,{timeout:750});
+  else task();
+},100);
 export function createMapWarmup({fetcher=(...a)=>fetch(...a),schedule=deferred,allowed=()=>true,maxBytes=limit,requestTimeout=10000}={}){
   const completed=new Map(),demanded=new Set(),failed=new Set();
   const all=Object.values(firstViewPackets).flat();
@@ -79,10 +82,11 @@ export function createMapWarmup({fetcher=(...a)=>fetch(...a),schedule=deferred,a
     }
   };
 }
-export const mapWarmup=createMapWarmup({allowed:()=>{
+export const allowsMapWarmup=()=>{
   const connection=globalThis.navigator?.connection;
-  return !globalThis.document?.hidden&&!connection?.saveData&&!['slow-2g','2g'].includes(connection?.effectiveType);
-}});
+  return !globalThis.document?.hidden&&!connection?.saveData&&!['slow-2g','2g','3g'].includes(connection?.effectiveType);
+};
+export const mapWarmup=createMapWarmup({allowed:allowsMapWarmup});
 export async function loadMapTexture(loader,path,signal){
   const body=await mapWarmup.take(path,signal);
   if(!body)return loader.loadAsync(path);
