@@ -11,10 +11,15 @@ import {leafGeometry} from './graphics.mjs';
 const metal=(color,roughness=.38,metalness=.55)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const lamp=(color=0xffdfb2)=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:2,roughness:.52});
 const geoPoint=(site,active)=>ecef(site.lat,site.lon,site.ground).applyMatrix4(earthToLocal(active));
-function beam(parent,mat,a,b,r){
-  const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b),v=end.clone().sub(start),mesh=new THREE.Mesh(new THREE.BoxGeometry(r,v.length(),r),mat);
-  mesh.position.copy(start).addScaledVector(v,.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());parent.add(mesh);return mesh;
+function writeBeamMatrix(dummy,a,b,r,start,end){
+  start.fromArray(a);end.fromArray(b).sub(start);
+  const length=end.length();
+  dummy.position.copy(start).addScaledVector(end,.5);
+  dummy.quaternion.setFromUnitVectors(BEAM_UP,end.normalize());
+  dummy.scale.set(r,length,r);
+  dummy.updateMatrix();
 }
+const BEAM_UP=new THREE.Vector3(0,1,0);
 function perimeter(w,d,c,shape){
   if(shape==="round")return Array.from({length:32},(_,i)=>[Math.cos(i*Math.PI/16)*w/2,Math.sin(i*Math.PI/16)*d/2]);
   const x=w/2,z=d/2;return [[-x+c,-z],[x-c,-z],[x,-z+c],[x,z-c],[x-c,z],[-x+c,z],[-x,z-c],[-x,-z+c]];
@@ -51,19 +56,28 @@ export function makeTokyoTower(root,origin,active,light){
   const red=metal(0xe35229,.58,.22),white=metal(0xe7e5dc,.65,.13),dark=metal(0x3b454a);
   const mats=[red,white];const levels=[[0,39],[25,33],[50,27],[75,22],[100,17],[125,13],[146,10],[157,9],[180,7],[205,5.5],[230,4],[245,3.4],[256,2.4],[275,1.5],[300,.95],[333,.18]];
   const corners=r=>[[-r,-r],[r,-r],[r,r],[-r,r]];
+  // A level is an independent culling unit. Reuse one unscaled box buffer
+  // for every beam instead of constructing 200+ individual boxes.
+  const beamGeometry=new THREE.BoxGeometry(),dummy=new THREE.Object3D(),levelsByMesh=[];
+  const start=new THREE.Vector3(),end=new THREE.Vector3();
   for(let i=0;i<levels.length-1;i++){
     const [a,r]=levels[i],[b,s]=levels[i+1],m=mats[Math.floor((a+7)/36)%2],p=corners(r),q=corners(s);
     if(active&&(a===146||a===245))continue; // Playable panoramic bands remain unobstructed.
+    const beams=new THREE.InstancedMesh(beamGeometry,m,16);
+    beams.name='Tokyo Tower lattice level '+i;
+    let instance=0;
+    const add=(x,y,width)=>{
+      writeBeamMatrix(dummy,x,y,width,start,end);
+      beams.setMatrixAt(instance++,dummy.matrix);
+    };
     for(let j=0;j<4;j++){
       const k=(j+1)%4;
-      beam(group,m,[p[j][0],a,p[j][1]],[q[j][0],b,q[j][1]],Math.max(.25,r*.095));
-      beam(group,m,[p[j][0],a,p[j][1]],[p[k][0],a,p[k][1]],Math.max(.22,r*.05));
-      // Keep the deck's panoramic window band open in the playable tower.
-      {
-        beam(group,m,[p[j][0],a,p[j][1]],[q[k][0],b,q[k][1]],Math.max(.18,r*.045));
-        beam(group,m,[p[k][0],a,p[k][1]],[q[j][0],b,q[j][1]],Math.max(.18,r*.045));
-      }
+      add([p[j][0],a,p[j][1]],[q[j][0],b,q[j][1]],Math.max(.25,r*.095));
+      add([p[j][0],a,p[j][1]],[p[k][0],a,p[k][1]],Math.max(.22,r*.05));
+      add([p[j][0],a,p[j][1]],[q[k][0],b,q[k][1]],Math.max(.18,r*.045));
+      add([p[k][0],a,p[k][1]],[q[j][0],b,q[j][1]],Math.max(.18,r*.045));
     }
+    beams.computeBoundingSphere();group.add(beams);levelsByMesh.push(beams);
   }
   if(!active){
     for(const [y,w,h] of [[150,24,8],[250,13,5]]){
@@ -74,7 +88,12 @@ export function makeTokyoTower(root,origin,active,light){
     }
   }
   const beacon=lamp(0xff3b25);cylinder(group,beacon,0,333,0,.23,1,.23,12);
-  return {update(){red.emissive.setHex(0xd43412);red.emissiveIntensity=light.night*.52;white.emissive.setHex(0xffcb99);white.emissiveIntensity=light.night*.22;}};
+  return {
+    update(){red.emissive.setHex(0xd43412);red.emissiveIntensity=light.night*.52;white.emissive.setHex(0xffcb99);white.emissiveIntensity=light.night*.22;},
+    // The scene-wide disposer owns shared geometry/materials; release the
+    // instance-specific buffers here when leaving the tower.
+    dispose(){for(const mesh of levelsByMesh)mesh.dispose();levelsByMesh.length=0;}
+  };
 }
 function makeAzabudaiTower(root,origin,active,light){
   const g=new THREE.Group();g.name='Mori JP Tower silhouette';g.position.copy(origin);root.add(g);
@@ -282,5 +301,5 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
   }
   const spawn=floor=>{const p=map.spawnPose(floor);return new THREE.Vector3(p.x,p.y,p.z)};
   lightFloor(map.entryFloor);updateLight();
-  return {dispose(){mat.dispose()},spawn,spawnYaw:map.viewForFloor(map.entryFloor).yaw,spawnPitch:map.viewForFloor(map.entryFloor).pitch,viewForFloor:map.viewForFloor,floorHeight:map.floorHeight,walkable:map.walkable,lightFloor,updateLight,colliders,windowPosts,interactables};
+  return {dispose(){for(const structure of structures)structure.dispose?.();mat.dispose()},spawn,spawnYaw:map.viewForFloor(map.entryFloor).yaw,spawnPitch:map.viewForFloor(map.entryFloor).pitch,viewForFloor:map.viewForFloor,floorHeight:map.floorHeight,walkable:map.walkable,lightFloor,updateLight,colliders,windowPosts,interactables};
 }
