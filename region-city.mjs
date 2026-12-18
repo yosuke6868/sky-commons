@@ -65,8 +65,7 @@ export function createRegionalCity(scene,camera,renderer,{map,quality,light,arri
    const manifest=await json(key+'-survey/manifest.json');
    if(disposed)return;
    local.applyMatrix4(matrix.clone().multiply(earthToLocal(manifest.origin).invert()));
-   for(const file of manifest.files){
-      if(arrival&&file.name!=='part-00.bin.gz')await arrival.revealed;
+   async function loadPack(file,initial=false){
     if(disposed)return;
     try{
      const raw=await (await fetcher(key+'-survey/'+file.name)).arrayBuffer();
@@ -74,10 +73,20 @@ export function createRegionalCity(scene,camera,renderer,{map,quality,light,arri
      if(disposed)return;
      for(const t of decodeSurveyPack(buffer)){
       const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(t.positions,3));geo.setAttribute('_batchid',new THREE.BufferAttribute(t.batch,1));geo.setIndex(new THREE.BufferAttribute(t.indices,1));geo.computeBoundingSphere();
-      const mesh=new THREE.Mesh(geo,packed);mesh.name='survey '+t.district;if(file.name==='part-00.bin.gz')arrival?.watch(mesh,'buildings');local.add(mesh);loaded++;
+      const mesh=new THREE.Mesh(geo,packed);mesh.name='survey '+t.district;if(initial)arrival.watch(mesh,'buildings',undefined,mesh,file.name);local.add(mesh);loaded++;
      }
      report();
-    }catch(e){if(!disposed){if(file.name==='part-00.bin.gz')arrival?.fail();failed++;console.warn('Regional survey pack',e);report()}}
+    }catch(e){if(!disposed){if(initial)arrival.fail();failed++;console.warn('Regional survey pack',e);report()}}
+   }
+   const files=manifest.files;
+   if(arrival){
+     if(files.length<2)return arrival.fail();
+     await Promise.all(files.slice(0,2).map(file=>loadPack(file,true)));
+     await arrival.revealed;
+   }
+   for(const file of files.slice(arrival?2:0)){
+     if(disposed)return;
+     await loadPack(file);
    }
   }catch(e){if(!disposed){arrival?.fail();failed++;console.warn('Regional survey manifest',e);report()}}
  }
@@ -116,8 +125,8 @@ export function createRegionalCity(scene,camera,renderer,{map,quality,light,arri
     shader.fragmentShader='uniform float daylight; uniform sampler2D nightAtlas;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight=mix(texture2D(nightAtlas,vMapUv).rgb,outgoingLight,daylight);\n#include <opaque_fragment>');
    };mat.customProgramCacheKey=()=> 'regional-ground-v1';
-   const mesh=new THREE.Mesh(geo,mat);mesh.name='Regional ground '+z;if(z===14)arrival?.watch(mesh,'ground');terrain.add(mesh);ground++;report();
-  }catch(e){day?.dispose();night?.dispose();if(!disposed){if(z===14)arrival?.fail();groundFailed++;console.warn('Regional ground atlas',e);report()}}
+   const mesh=new THREE.Mesh(geo,mat);mesh.name='Regional ground '+z;if(z===14||z===16)arrival?.watch(mesh,'ground',undefined,z);terrain.add(mesh);ground++;report();
+  }catch(e){day?.dispose();night?.dispose();if(!disposed){if(z===14||z===16)arrival?.fail();groundFailed++;console.warn('Regional ground atlas',e);report()}}
  }
  void survey();void dem().then(async()=>{if(disposed)return;try{const specs=await json(key+'-night-atlas.json');await Promise.all(specs.map(mosaic))}catch(e){if(!disposed){arrival?.fail();groundFailed++;report()}}});
  return {resize(){},setView(){},update(){},dispose(){

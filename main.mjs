@@ -63,7 +63,16 @@ function createContext(target){
   const world=target.id==='osaka'?createWorld(scene,{quality,light,onVisualChange}):createTokyoWorld(scene,{map:target,quality,light,onVisualChange});
   ctx.world=world;ctx.alignEntry=true;ctx.player=world.spawn(target.entryFloor).clone();
   const cityFactory=target.id==='osaka'?createOsakaCity:target.region?createRegionalCity:createTokyoCity;
-  ctx.arrival=switching?createArrival(camera,target.id==='osaka'?2:1):null;
+  // Give Osaka's external aerial tiles a chance to overlay the local day
+  // image. A stalled imagery host must not hold up a usable local view.
+  const detailDeadline=performance.now()+2000;
+  ctx.arrival=switching?createArrival(camera,{
+    osaka:target.id==='osaka',
+    needsDetail:()=>target.id==='osaka'&&light.daylight>=.5&&performance.now()<detailDeadline
+  }):null;
+  if(ctx.arrival)scene.traverse(mesh=>{
+    if(mesh.isMesh&&mesh.material?.userData?.arrivalTexture)ctx.arrival.watch(mesh,'surface');
+  });
   ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,arrival:ctx.arrival,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
   ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
   ctx.probes=createReflectionProbes(renderer,scene,quality,target);ctx.probes.select(target.entryFloor);
@@ -268,12 +277,11 @@ function renderFrame(now){
   peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();
   const arrival=trip&&context.arrival;
   if(arrival?.failed)return failTrip('initial assets');
-  // Avoid filling the GPU queue with empty frames during network waits.
-  if(arrival?.pending)return setProgress(arrival.phase);
+  if(arrival&&!arrival.shouldRender(now))return setProgress(arrival.phase);
   arrival?.begin();
   pipeline.render(dt);
   if(arrival){
-    const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0);
+    const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0,performance.now(),visualRevision);
     if(result==='error')failTrip('initial assets');
     else if(result==='ready')finishTrip();
     else setProgress(result);

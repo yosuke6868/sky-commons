@@ -24,44 +24,78 @@ export function journey(from,to){
   return {mode,label,route:a===b?start+' → '+end:a+' → '+b};
 }
 
-// Only main-camera draws count. Reflection probes and distant survey packs
-// must never satisfy arrival, even when the renderer reports many calls.
-export function createArrival(camera,minimum=1){
-  const buildings=new Set();
-  let ground=false,stable=0,failed=false;
-  const layers=new Set(),hooks=new Map();
-  let release,done=false;
+// Use the entry camera only. Discovery drives scheduling, never the reveal.
+// Packaged cities need two survey packs and both near atlas bands. Osaka
+// streams individual survey models and has its own local day/night ground.
+export function createArrival(camera,{osaka=false,needsDetail=()=>false}={}){
+  const hooks=new Map(),discovered=new Set(),bands=new Set(),requiredBands=osaka?1:2;
+  const packs=new Set(),drawn=new Set(),ground=new Set(),details=new Set();
+  let priorDetails=new Set();
+  let previous=new Set(),revision,stable=0,since=0,lastDraw=performance.now();
+  let waitingSurface=false,failed=false,done=false,release;
   const revealed=new Promise(resolve=>{release=resolve});
+  const enoughBuildings=()=>discovered.size>=3&&(osaka||packs.size>=2);
   return {
     revealed,
     release(){
       done=true;
       for(const [mesh,previous] of hooks)mesh.onAfterRender=previous;
-      hooks.clear();
+      hooks.clear();discovered.clear();drawn.clear();previous.clear();
       release();
     },
-    get pending(){return !failed&&layers.size<2},
-    get phase(){return layers.has('buildings')?'地面を読み込み中':'街並みを読み込み中'},
+    get pending(){return !failed&&(!enoughBuildings()||bands.size<requiredBands)},
+    get phase(){return !enoughBuildings()?'街並みを読み込み中':'地面を読み込み中'},
     get failed(){return failed},
-    watch(mesh,layer,ready=()=>true,source=mesh){
+    // Keep rendering occasionally while network data arrives. A completed
+    // foreground packet bypasses the throttle on the very next frame.
+    shouldRender(now){
+      if(this.pending&&now-lastDraw<650)return false;
+      lastDraw=now;
+      return true;
+    },
+    watch(mesh,layer,ready=()=>true,source=mesh,pack){
       if(done||hooks.has(mesh))return;
-      layers.add(layer);
-      const previous=mesh.onAfterRender;
-      hooks.set(mesh,previous);
+      if(layer==='buildings'){
+        discovered.add(source);
+        if(pack!=null)packs.add(pack);
+      }else if(layer==='ground')bands.add(source);
+      const before=mesh.onAfterRender;
+      hooks.set(mesh,before);
       mesh.onAfterRender=function(renderer,scene,view,...args){
-        previous?.call(this,renderer,scene,view,...args);
-        if(view!==camera||!ready())return;
-        if(layer==='ground')ground=true;
-        else buildings.add(source);
+        before?.call(this,renderer,scene,view,...args);
+        if(view!==camera)return;
+        if(layer==='surface'){
+          const state=mesh.material.userData.arrivalTexture;
+          if(state==='failed')failed=true;
+          if(state==='loading')waitingSurface=true;
+        }else if(layer==='detail'){
+          details.add(source);
+        }else if(ready()){
+          (layer==='ground'?ground:drawn).add(source);
+        }
       };
     },
     fail(){failed=true},
-    begin(){buildings.clear();ground=false},
-    finish(valid){
+    begin(){details.clear();drawn.clear();ground.clear();waitingSurface=false},
+    finish(valid,now=performance.now(),visualRevision=0){
       if(failed)return 'error';
-      if(valid&&buildings.size>=minimum&&ground)return ++stable>=2?'ready':'描画を確認中';
-      stable=0;
-      return buildings.size<minimum?'街並みを読み込み中':'地面を読み込み中';
+      const cityReady=enoughBuildings()&&drawn.size>=3;
+      if(!valid||!cityReady||ground.size<requiredBands||(needsDetail()&&!details.size)||waitingSurface){
+        stable=0;
+        return !cityReady?'街並みを読み込み中':waitingSurface?'展望室を準備中':'地面を読み込み中';
+      }
+      // Compare actual model identities, including replacements with the
+      // same total count. Small peripheral tile changes need not block entry.
+      let changed=0;
+      for(const id of drawn)if(!previous.has(id))changed++;
+      for(const id of previous)if(!drawn.has(id))changed++;
+      const terrainChanged=details.size!==priorDetails.size||[...details].some(id=>!priorDetails.has(id));
+      priorDetails=new Set(details);
+      if(terrainChanged||!stable||revision!==visualRevision||changed>previous.size*.15){
+        since=now;stable=0;
+      }
+      previous=new Set(drawn);revision=visualRevision;stable++;
+      return stable>=3&&(now-since>=100||stable>=6)?'ready':'描画を確認中';
     }
   };
 }

@@ -358,7 +358,7 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   tiles.group.updateMatrixWorld(true);
   skyline.group.updateMatrixWorld(true);
   arrival?.watch(dayOverview.mesh,'ground',()=>light.daylight>=.5&&dayOverview.ready);
-  arrival?.watch(nightAtlas.mesh,'ground',()=>light.daylight<.5&&!!nightAtlas.uniforms.nightNearReady.value);
+  arrival?.watch(nightAtlas.mesh,'ground',()=>light.daylight<.5&&!!nightAtlas.uniforms.nightNearReady.value&&!!nightAtlas.uniforms.nightDetailReady.value);
   // Non-overlapping quadtree. Parent imagery remains visible until every sibling
   // has arrived; avoids coplanar overlap and holes under partial tile failures.
   const jobs=[],baseZ=12,radius=quality.name==='high'?3:2,maximum=mobile?16:quality.name==='high'?18:17;
@@ -387,7 +387,10 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
       jobs.sort((a,b)=>distance(a.x,a.y,a.z)-distance(b.x,b.y,b.z));const node=jobs.shift();
       try{node.mesh=await groundTile(terrain,node.x,node.y,node.z,quality,light,northwest,nightAtlas,demCache,controller.signal);}catch{}
       if(disposed){removeMesh(node.mesh);return}
-      if(node.mesh){ground++;node.mesh.visible=!node.set;}else groundFailed++;
+      if(node.mesh){
+        ground++;node.mesh.visible=!node.set;
+        if(distance(node.x,node.y,node.z)<1)arrival?.watch(node.mesh,'detail');
+      }else groundFailed++;
       if(node.set){
         const set=node.set;set.done++;
         if(set.done===4){

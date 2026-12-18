@@ -98,8 +98,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival
   const packedMaterial=new THREE.MeshBasicMaterial({color:0xb9b6ad,side:THREE.DoubleSide});
   packedMaterial.defines={PACKAGED_SURVEY:1};
   async function loadSurvey(){
-    for(const file of survey.files){
-      if(arrival&&file.name!=='part-00.bin.gz')await arrival.revealed;
+    async function loadPack(file,initial=false){
       if(disposed)return;
       try{
         const res=await fetchAsset('/assets/tokyo-survey/'+file.name,{signal:controller.signal});
@@ -116,10 +115,20 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival
           for(let i=0;i<n;i++)batch[i]=v.getUint16(p+i*2,true);p+=n*2;
           for(let i=0;i<count;i++){indices[i]=n>65535?v.getUint32(p,true):v.getUint16(p,true);p+=n>65535?4:2}
           const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('_batchid',new THREE.BufferAttribute(batch,1));geo.setIndex(new THREE.BufferAttribute(indices,1));geo.computeBoundingSphere();
-          const mesh=new THREE.Mesh(geo,packedMaterial);mesh.name='PLATEAU '+id;if(file.name==='part-00.bin.gz')arrival?.watch(mesh,'buildings');local.add(mesh);prepare(mesh);localDistricts.add(id);loaded++;
+          const mesh=new THREE.Mesh(geo,packedMaterial);mesh.name='PLATEAU '+id;if(initial)arrival.watch(mesh,'buildings',undefined,mesh,file.name);local.add(mesh);prepare(mesh);localDistricts.add(id);loaded++;
         }
         report();
-      }catch(e){if(!disposed){if(file.name==='part-00.bin.gz')arrival?.fail();failed++;console.warn('Tokyo survey fallback',e);report()}}
+      }catch(e){if(!disposed){if(initial)arrival.fail();failed++;console.warn('Tokyo survey fallback',e);report()}}
+    }
+    const files=survey.files;
+    if(arrival){
+      if(files.length<2)return arrival.fail();
+      await Promise.all(files.slice(0,2).map(file=>loadPack(file,true)));
+      await arrival.revealed;
+    }
+    for(const file of files.slice(arrival?2:0)){
+      if(disposed)return;
+      await loadPack(file);
     }
   }
   void loadSurvey();
@@ -160,8 +169,8 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival
           'outgoingLight=mix(outgoingLight*.08+vec3(.009,.011,.016),outgoingLight,daylight);\n#include <opaque_fragment>');
       };
       mat.customProgramCacheKey=()=>night?'tokyo-survey-atlas':'tokyo-survey-far';mat.userData.night=night;
-      const mesh=new THREE.Mesh(geo,mat);mesh.name='Tokyo aerial '+z;if(z===14)arrival?.watch(mesh,'ground');terrain.add(mesh);ground++;report();
-    }catch(e){if(!disposed){if(z===14)arrival?.fail();groundFailed++;console.warn('Tokyo atlas',e);report()}}
+      const mesh=new THREE.Mesh(geo,mat);mesh.name='Tokyo aerial '+z;if(z===14||z===16)arrival?.watch(mesh,'ground',undefined,z);terrain.add(mesh);ground++;report();
+    }catch(e){if(!disposed){if(z===14||z===16)arrival?.fail();groundFailed++;console.warn('Tokyo atlas',e);report()}}
   }
   void dem().then(()=>{if(!disposed){void mosaic({z:12,x:3636,y:1612,side:3},true);for(const spec of atlases)void mosaic(spec)}});
   let last=-Infinity;
