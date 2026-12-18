@@ -4,6 +4,7 @@ import {ecef,earthToLocal} from './geo.mjs';
 import {TOKYO_SITE,AZABUDAI_SITE} from './maps.mjs';
 import {materials} from './world-materials.mjs';
 import {landscape} from './world.mjs';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {leafGeometry} from './graphics.mjs';
 
@@ -17,6 +18,25 @@ function beam(parent,mat,a,b,r){
 function perimeter(w,d,c,shape){
   if(shape==="round")return Array.from({length:32},(_,i)=>[Math.cos(i*Math.PI/16)*w/2,Math.sin(i*Math.PI/16)*d/2]);
   const x=w/2,z=d/2;return [[-x+c,-z],[x-c,-z],[x,-z+c],[x,z-c],[x-c,z],[-x+c,z],[-x,z-c],[-x,-z+c]];
+}
+// Batch opaque direct architectural components by material and occupied floor.
+ // Door groups (raycast), glass, plants and other instance groups stay independent.
+export function batchDeckArchitecture(root,levels){
+  const buckets=new Map();
+  for(const o of [...root.children]){
+    if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material)||o.material.transparent||o.geometry.type==='ExtrudeGeometry')continue;
+    const y=levels.reduce((a,b)=>Math.abs(o.position.y-a)<Math.abs(o.position.y-b)?a:b);
+    const key=o.material.uuid+':'+y;
+    if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(o);
+  }
+  for(const meshes of buckets.values()){
+    if(meshes.length<3)continue;
+    const geometries=meshes.map(o=>{o.updateMatrix();return o.geometry.clone().applyMatrix4(o.matrix)});
+    const combined=mergeGeometries(geometries,false);geometries.forEach(g=>g.dispose());
+    if(!combined)continue;
+    const batch=new THREE.Mesh(combined,meshes[0].material);batch.name='deck-architecture-batch';
+    for(const o of meshes){root.remove(o);o.geometry.dispose()}root.add(batch);
+  }
 }
 function polygonSlab(root,mat,points,y,depth=.22){
   const shape=new THREE.Shape(points.map(([x,z])=>new THREE.Vector2(x,-z)));
@@ -152,7 +172,12 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
       for(let j=0;j<n;j++){
         const x=x1+dx*(j+.5),z=z1+dz*(j+.5),w=length/n;
         attachBox(root,glass,x,y+h/2,z,w,h-.14,.025,theta);
-        attachBox(root,frame,x,y+.07,z,w,.14,.18,theta);attachBox(root,frame,x,y+h-.07,z,w,.14,.20,theta);
+        attachBox(root,frame,x,y+.07,z,w,.14,.18,theta);
+        // Rubber glazing gasket, recessed kick plate and slim sill reflect
+        // architectural scale without obstructing the panoramic opening.
+        attachBox(root,mat.nwGasket,x*.996,y+.155,z*.996,w,.032,.045,theta);
+        attachBox(root,mat.nwGasket,x*.996,y+h-.155,z*.996,w,.032,.045,theta);
+        attachBox(root,mat.metal,x*.985,y+.20,z*.985,w,.045,.13,theta);attachBox(root,frame,x,y+h-.07,z,w,.14,.20,theta);
         attachBox(root,frame,x-dx/2,y+h/2,z-dz/2,isTower?.10:.14,h,.15);
         attachBox(root,accent,x,y+.90,z,w,.065,.075,theta);
         attachBox(root,glow,x*.96,y+h-.12,z*.96,w-.12,.04,.085,theta);
@@ -246,12 +271,13 @@ export function createTokyoWorld(scene,{map,quality,light,onVisualChange=()=>{}}
       signage(root,'SKY LOBBY',0,y+3.0,-coreD/2-.045,3,.55,Math.PI);
     }
   }
+  batchDeckArchitecture(root,map.levels.map(f=>map.floorHeight(f)));
   root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.receiveShadow=true;if(o.geometry.type!=='ExtrudeGeometry')o.castShadow=true}});
   const structures=regional?[makeRegionalTower(scene,map,light)]:[makeTokyoTower(scene,geoPoint(TOKYO_SITE,map.site),isTower,light),makeAzabudaiTower(scene,geoPoint(AZABUDAI_SITE,map.site),!isTower,light)];
   function lightFloor(floor){const d=map.deck(floor),y=d.y,h=d.height??(isTower?3.35:4.55);key.position.set(-d.width*.36,y+h-.2,d.depth*.33);key.target.position.set(0,y,0);key.target.updateMatrixWorld();key.shadow.needsUpdate=true;for(let i=0;i<4;i++)pools[i].position.set((i%2?1:-1)*d.width*.32,y+h-.2,(i<2?1:-1)*d.depth*.32)}
   function updateLight(){
     updateLandscape();hemi.intensity=.14+.38*light.daylight;sun.position.copy(light.sunDirection).multiplyScalar(65);sun.intensity=1.12*light.daylight;
-    key.intensity=.48+.62*light.daylight;for(const p of pools)p.intensity=12+76*light.night;glow.emissiveIntensity=.65+1.05*light.night;for(const structure of structures)structure.update();
+    key.intensity=.42+.62*light.daylight;for(const p of pools)p.intensity=12+59*light.night;glow.emissiveIntensity=.65+1.05*light.night;for(const structure of structures)structure.update();
   }
   const spawn=floor=>{const p=map.spawnPose(floor);return new THREE.Vector3(p.x,p.y,p.z)};
   lightFloor(map.entryFloor);updateLight();

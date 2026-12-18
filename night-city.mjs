@@ -26,12 +26,12 @@ vec3 nightBuildingRadiance(vec3 p,vec3 albedo,float id){
   float width=type<.25?.32:.22;
   float coverage=pulseCoverage(grid.x,footprint.x,width,1.-width)*pulseCoverage(grid.y,footprint.y,.28,.74);
   float detail=1.-smoothstep(.35,1.35,max(footprint.x,footprint.y));
-  float useRate=mix(.13,.39,nightHash(vec2(id+73.,floor(p.y/45.))));
+  float useRate=mix(.10,.43,nightHash(vec2(id+73.,floor(p.y/45.))));
   float occupancy=nightHash(floor(grid)+vec2(id,id*.73));
   float lit=mix(useRate*.70,step(1.-useRate,occupancy),detail);
   float hue=nightHash(floor(grid)+vec2(id+11.,42.));
-  vec3 lamp=mix(vec3(1.0,.40,.10),vec3(.70,.85,1.0),smoothstep(.70,.95,hue));
-  lamp=mix(vec3(.95,.58,.25),lamp,detail);
+  vec3 lamp=mix(vec3(1.0,.53,.24),vec3(.68,.83,1.0),smoothstep(.48,.94,hue));
+  lamp=mix(vec3(.86,.65,.43),lamp,detail);
   float intensity=mix(.64,2.0,nightHash(floor(grid)+vec2(17.,id)));
   intensity=mix(1.03,intensity,detail);
   // Dark glass stays dark; only occupied rectangular apertures emit light.
@@ -41,7 +41,7 @@ vec3 nightBuildingRadiance(vec3 p,vec3 albedo,float id){
 }
 vec3 nightHaze(vec3 radiance,vec3 p){
   float d=length(cameraPosition-p);
-  return mix(radiance,vec3(.035,.030,.039),smoothstep(1500.,28000.,d)*.72);
+  return mix(radiance,vec3(.019,.027,.043),smoothstep(1400.,30000.,d)*.64);
 }
 `;
 

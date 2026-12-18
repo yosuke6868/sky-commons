@@ -4,13 +4,15 @@ export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,de
   const outer=options.signal;
   for(let attempt=0;;attempt++){
     outer?.throwIfAborted();
-    const timer=AbortSignal.timeout(timeout);
-    const signal=outer?AbortSignal.any([outer,timer]):timer;
+    const timer=new AbortController();
+    const deadline=setTimeout(()=>timer.abort(new DOMException('asset request timed out','TimeoutError')),timeout);
+    const signal=outer?AbortSignal.any([outer,timer.signal]):timer.signal;
     try{
       const response=await fetcher(url,{...options,signal});
       if(response.ok||attempt>=retries||![408,429,500,502,503,504].includes(response.status))return response;
       await response.body?.cancel?.();
     }catch(error){if(outer?.aborted||attempt>=retries)throw error}
+    finally{clearTimeout(deadline)}
     await new Promise((resolve,reject)=>{
       if(outer?.aborted){reject(outer.reason);return}
       const onAbort=()=>{clearTimeout(id);reject(outer.reason)};
@@ -20,5 +22,5 @@ export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,de
   }
 }
 export function retryTilePlugin(){
-  return {name:'SKY_BOUNDED_TILE_RETRY',fetchData(url,options){return fetchAsset(url,options)}};
+  return {name:'SKY_BOUNDED_TILE_RETRY',fetchData(url,options){return fetchAsset(url,options,{timeout:String(url).startsWith('/')||String(url).startsWith(globalThis.location?.origin+'/')?45000:12000})}};
 }
