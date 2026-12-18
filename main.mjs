@@ -18,6 +18,8 @@ import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
 import {beaconPlacement,createBeacons} from './beacons.mjs?v=19';
 import {attachLocationSender} from './location-entry.mjs?v=18';
 
+import {allowsMapWarmup,mapWarmup,packetFor} from './warm-map-assets.mjs';
+
 const $=id=>document.getElementById(id);
 const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('tower-next');
 const params=new URLSearchParams(location.search);
@@ -104,8 +106,6 @@ function renderMapUI(){
   lift.querySelector('.floors').innerHTML=buttons||[...map.levels].reverse().map(f=>'<button data-floor="'+f+'">'+map.label(f)+'</button>').join('');
   rememberMap(map.id,storage);const url=new URL(location.href);if(map.id==='osaka')url.searchParams.delete('map');else url.searchParams.set('map',map.id);history.replaceState(null,'',url);
   creditsFor(map,context.city.stats);control.setView(context.world.spawnYaw,context.world.spawnPitch);
-  // Warm the next Tokyo manifest, without constructing an inactive world.
-  const next=nextMap(map.id);if(next.id!=='osaka')setTimeout(()=>{if(!document.hidden)fetch('/assets/'+(next.region?next.region+'-survey/manifest.json':'tokyo-tiles.json'),{cache:'force-cache'}).catch(()=>{})},1000);
 }
 function findLift(){
   if(!active())return null;
@@ -133,10 +133,11 @@ function applyResolution(ratio){renderer.setPixelRatio(ratio);context.pipeline.s
 function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
 async function switchTower(){
   if(!active()||MAPS.length<2)return;
+  const target=nextMap(map.id);mapWarmup.pause(packetFor(target));warmReady=false;
   switching=true;adaptive.reset();control.reset();nextButton.disabled=true;nextButton.textContent='移動中…';
   // Give the browser one paint for progress, then atomically swap the scene.
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  const target=nextMap(map.id),previous=context;
+  const previous=context;
   try{
     const saved={floor,alignEntry:previous.alignEntry,position:previous.player.clone(),yaw:control.yaw,pitch:control.pitch};
     const replacement=replaceTowerContext({previous,target,
@@ -174,12 +175,17 @@ lift.addEventListener('click',event=>{
 function ensureAmbience(){if(!ambience.running)ambience.start()}
 ensureAmbience();
 for(const event of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(event,ensureAmbience,{passive:true});
-document.addEventListener('visibilitychange',()=>{adaptive.reset();if(!document.hidden)ensureAmbience()});
+document.addEventListener('visibilitychange',()=>{adaptive.reset();if(document.hidden){mapWarmup.pause(packetFor(map));warmReady=false}else ensureAmbience()});
+navigator.connection?.addEventListener?.('change',()=>{
+  if(!allowsMapWarmup())mapWarmup.pause();
+  warmReady=false;
+});
 attachLocationSender(cell=>{
   ownCell=cell;room?.sendLocation(cell);
   updateBeacons();alignEntry();
 });
-addEventListener('pagehide',()=>{ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
+addEventListener('pagehide',()=>{mapWarmup.pause();ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
+let warmReady=false;
 let last=performance.now(), viewWidth=0, viewHeight=0;
 const guideSize=new ResizeObserver(([entry])=>{viewWidth=entry.contentRect.width;viewHeight=entry.contentRect.height});
 guideSize.observe(view);
@@ -199,6 +205,10 @@ function frame(now){
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
   if(!switching&&!document.hidden){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
   probes.update(now);peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();pipeline.render(dt);
+  if(!warmReady&&active()&&!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0){
+    warmReady=true;
+    if(map.id==='osaka')mapWarmup.start();else mapWarmup.resume();
+  }
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);

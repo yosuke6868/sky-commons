@@ -1,7 +1,12 @@
+import {mapWarmup} from './warm-map-assets.mjs';
 // Bounded retry for transient errors; cancel old-scene requests immediately.
 // Missing tiles are never retried and callers retain their coarse fallback.
 export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,delay=250,retries=1}={}){
   const outer=options.signal;
+  if(fetcher===fetch&&typeof url==='string'&&url.startsWith('/assets/')){
+    const warmed=await mapWarmup.take(url,outer);
+    if(warmed)return new Response(warmed);
+  }
   for(let attempt=0;;attempt++){
     outer?.throwIfAborted();
     const timer=new AbortController();
