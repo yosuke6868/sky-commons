@@ -6,10 +6,10 @@ import {access,readFile} from 'node:fs/promises';
 const html=await readFile(new URL('./index.html',import.meta.url),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 const draco='/vendor/three/examples/jsm/libs/draco/gltf/';
-function hints(search,stored,{blocked=false,wasm=true,saveData=false}={}){
+function hints(search,stored,{blocked=false,wasm=true,saveData=false,effectiveType='4g'}={}){
   const existing=[];
   runInNewContext(script,{
-    URLSearchParams,location:{search},WebAssembly:wasm?{}:undefined,navigator:{connection:{saveData}},
+    URLSearchParams,location:{search},WebAssembly:wasm?{}:undefined,navigator:{connection:{saveData,effectiveType}},
     localStorage:{getItem(key){assert.equal(key,'commons-map');if(blocked)throw Error('unavailable');return stored}},
     document:{head:{append:node=>existing.push({...node})},createElement:tag=>({tag})}
   });
@@ -28,6 +28,7 @@ test('ordinary Osaka alone warms the existing first-view resources, with the exa
   assert.deepEqual(hints('',null,{blocked:true}),expected);
   assert.deepEqual(hints('',null,{wasm:false}),[moduleHint,...[...skylines,draco+'draco_decoder.js'].map(preload),...images.map(image)]);
   assert.deepEqual(hints('',null,{saveData:true}),expected.slice(0,-images.length));
+  assert.deepEqual(hints('',null,{effectiveType:'3g'}),expected.slice(0,-images.length));
   for(const [search,map] of [['?map=tokyo-tower','osaka'],['','azabudai'],['?map=unknown','osaka']])assert.deepEqual(hints(search,map),[]);
 });
 
