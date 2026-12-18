@@ -62,3 +62,34 @@
 .city-guide-hint[data-region=domestic]{background:#21142dee;border-color:#d7a2ff9c;color:#edc8ff}
 .city-guide-hint[data-region=korea]{background:#102c25ed;border-color:#87f7cdaa;color:#b5ffe5}
 @media(max-width:540px){.city-guide-hint{top:calc(max(16px,env(safe-area-inset-top)) + 86px)}}
+
+#trip:not([hidden]){
+  position:fixed;inset:0;z-index:10;display:grid;place-items:center;overflow:auto;
+  background:linear-gradient(#82d8fb,#f5fcff 66%,#ffe7c3);color:#143657;
+  text-align:center;padding:56px 16px 18px;
+}
+#trip>div{width:min(100%,420px)}
+#trip p,#trip h2{margin:6px 0}
+#trip-mode{font-size:14px;letter-spacing:.12em;font-weight:700}
+#trip-route{font-size:clamp(20px,6vw,30px)}
+#trip svg{width:100%;max-height:32vh}
+#trip-status{font-size:15px}
+#trip button{background:#143657;color:white;border:0;border-radius:24px;padding:12px 20px;font:inherit}
+#trip:not([hidden])~.hud{z-index:11}
+#trip:not([hidden])~.hud .status{background:none;backdrop-filter:none;padding:0}
+#trip:not([hidden])~.hud .status>*:not(#share-location),#trip:not([hidden])~.hud #tower-next{visibility:hidden;position:absolute}
+#trip:not([hidden])~.hud #share-location{background:#143657}
+.vehicle>g{display:none}
+[data-mode="plane"] .plane,[data-mode="train"] .train,[data-mode="express"] .express,[data-mode="scooter"] .scooter{display:inline}
+@media(prefers-reduced-motion:no-preference){
+  #trip .passing{animation:passing 1.6s linear infinite}
+  #trip[data-mode="scooter"] .passing{animation-duration:3s}
+  #trip[data-mode="express"] .passing{animation-duration:.85s}
+  #trip .vehicle{animation:ride 1s ease-in-out infinite alternate}
+  #trip[data-mode="plane"] .vehicle{animation:flight 2s ease-in-out infinite alternate}
+}
+@keyframes passing{to{transform:translateX(-180px)}}
+@keyframes ride{to{transform:translate(6px,-2px)}}
+@keyframes flight{to{transform:translate(13px,-7px)}}
+
+#trip[data-failed] .vehicle,#trip[data-failed] .passing{animation-play-state:paused}

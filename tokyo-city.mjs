@@ -14,7 +14,7 @@ import atlases from './assets/tokyo-night-atlas.json';
 
 const GSI='https://cyberjapandata.gsi.go.jp/xyz';
 const point=(site,matrix)=>ecef(site.lat,site.lon,site.ground).applyMatrix4(matrix);
-export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatus=()=>{}}){
+export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival,onStatus=()=>{}}){
   const matrix=earthToLocal(map.site),tower=point(TOKYO_SITE,matrix),azabudai=point(AZABUDAI_SITE,matrix);
   const tiles=new TilesRenderer('/assets/tokyo-distant-tiles.json');tiles.registerPlugin(retryTilePlugin());tiles.group.applyMatrix4(matrix);tiles.group.name='PLATEAU Tokyo 2025';scene.add(tiles.group);
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
@@ -99,6 +99,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
   packedMaterial.defines={PACKAGED_SURVEY:1};
   async function loadSurvey(){
     for(const file of survey.files){
+      if(arrival&&file.name!=='part-00.bin.gz')await arrival.revealed;
       if(disposed)return;
       try{
         const res=await fetchAsset('/assets/tokyo-survey/'+file.name,{signal:controller.signal});
@@ -115,10 +116,10 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
           for(let i=0;i<n;i++)batch[i]=v.getUint16(p+i*2,true);p+=n*2;
           for(let i=0;i<count;i++){indices[i]=n>65535?v.getUint32(p,true):v.getUint16(p,true);p+=n>65535?4:2}
           const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('_batchid',new THREE.BufferAttribute(batch,1));geo.setIndex(new THREE.BufferAttribute(indices,1));geo.computeBoundingSphere();
-          const mesh=new THREE.Mesh(geo,packedMaterial);mesh.name='PLATEAU '+id;local.add(mesh);prepare(mesh);localDistricts.add(id);loaded++;
+          const mesh=new THREE.Mesh(geo,packedMaterial);mesh.name='PLATEAU '+id;if(file.name==='part-00.bin.gz')arrival?.watch(mesh,'buildings');local.add(mesh);prepare(mesh);localDistricts.add(id);loaded++;
         }
         report();
-      }catch(e){if(!disposed){failed++;console.warn('Tokyo survey fallback',e);report()}}
+      }catch(e){if(!disposed){if(file.name==='part-00.bin.gz')arrival?.fail();failed++;console.warn('Tokyo survey fallback',e);report()}}
     }
   }
   void loadSurvey();
@@ -127,7 +128,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
   const loader=new THREE.TextureLoader();
   let elevation=null;
   async function dem(){
-    try{const image=await loadMapTexture(loader,'/assets/tokyo-dem-13.png',controller.signal);const c=document.createElement('canvas');c.width=768;c.height=512;const ctx=c.getContext('2d');ctx.drawImage(image.image,0,0);elevation=ctx.getImageData(0,0,c.width,c.height).data;image.dispose()}catch{}
+    try{const image=await loadMapTexture(loader,'/assets/tokyo-dem-13.png',controller.signal);const c=document.createElement('canvas');c.width=768;c.height=512;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image.image,0,0);elevation=ctx.getImageData(0,0,c.width,c.height).data;image.dispose()}catch{}
   }
   function height(x,y,z){
     const u=(x/2**(z-13)-7274)*256,v=(y/2**(z-13)-3225)*256;
@@ -159,8 +160,8 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,onStatu
           'outgoingLight=mix(outgoingLight*.08+vec3(.009,.011,.016),outgoingLight,daylight);\n#include <opaque_fragment>');
       };
       mat.customProgramCacheKey=()=>night?'tokyo-survey-atlas':'tokyo-survey-far';mat.userData.night=night;
-      const mesh=new THREE.Mesh(geo,mat);mesh.name='Tokyo aerial '+z;terrain.add(mesh);ground++;report();
-    }catch(e){if(!disposed){groundFailed++;console.warn('Tokyo atlas',e);report()}}
+      const mesh=new THREE.Mesh(geo,mat);mesh.name='Tokyo aerial '+z;if(z===14)arrival?.watch(mesh,'ground');terrain.add(mesh);ground++;report();
+    }catch(e){if(!disposed){if(z===14)arrival?.fail();groundFailed++;console.warn('Tokyo atlas',e);report()}}
   }
   void dem().then(()=>{if(!disposed){void mosaic({z:12,x:3636,y:1612,side:3},true);for(const spec of atlases)void mosaic(spec)}});
   let last=-Infinity;

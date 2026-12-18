@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>COMMONS — Osaka</title>
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/":"/vendor/three/","three/addons/":"/vendor/three/examples/jsm/"}}</script>
 <script>
   // Warm only ordinary Osaka entry. Leave alternate/unknown routes to the normal loader.
@@ -37,10 +37,51 @@
   }
 </script>
 <script type="module" src="location-entry.mjs?v=19"></script>
-<script type="module" src="main.mjs?v=37"></script>
+<script type="module" src="main.mjs?v=38"></script>
 </head>
 <body>
 <main id="view" aria-label="大阪展望空間"></main>
+<section id="trip" hidden aria-labelledby="trip-route">
+  <div>
+    <p id="trip-mode"></p>
+    <h2 id="trip-route"></h2>
+    <svg viewBox="0 0 360 112" aria-hidden="true" fill="currentColor">
+      <defs>
+        <g id="skyline"><path d="M0 92V69h27V54h19v38h17V42h8V26h3v16h7v50h16V63h28v29h20V52h21v40h14v8H0Z"/></g>
+      </defs>
+      <circle cx="269" cy="39" r="25" fill="#ffd184"/>
+      <g class="passing" fill="#87cddf"><use href="#skyline"/><use href="#skyline" x="180"/><use href="#skyline" x="360"/></g>
+      <path d="M0 96H360" stroke="#286088" stroke-width="3"/>
+      <g class="vehicle" stroke="#17385c" stroke-width="3" stroke-linejoin="round" fill="white">
+        <g class="express">
+          <path d="M80 92V56h112q17 0 35 15l37 13q12 8-2 8Z"/>
+          <path d="M81 83h175" stroke="#3078da" stroke-width="5"/>
+          <path d="M94 68h94" stroke-dasharray="11 5" stroke-width="8"/>
+          <path d="M203 59l8 12h16" fill="#17385c"/>
+        </g>
+        <g class="train">
+          <rect x="109" y="45" width="142" height="46" rx="7"/>
+          <path d="M112 77h137" stroke="#1e9b73" stroke-width="7"/>
+          <path d="M112 82h137" stroke="#ff913b" stroke-width="4"/>
+          <path d="M120 60h122" stroke-dasharray="17 8" stroke-width="13"/>
+          <path d="M162 45l17-13 17 13M165 32h29" fill="none"/>
+        </g>
+        <g class="plane" transform="rotate(-10 180 52)">
+          <path d="M111 53l-10-29h13l20 19h96q18 0 29 13-6 7-35 7h-91Z"/>
+          <path d="M176 44l-26-30h14l46 30M177 57l-29 30h17l45-30" fill="#ffac55"/>
+          <path d="M142 51h90" stroke-dasharray="4 5" stroke-width="4"/>
+        </g>
+        <g class="scooter" stroke-width="5">
+          <circle cx="149" cy="85" r="8"/><circle cx="210" cy="85" r="8"/>
+          <path d="M149 84h43l12-16M210 85l-15-56h-15" fill="none"/>
+          <path d="M201 52l-5-19M159 84h32" stroke="#18a27a" stroke-width="7"/>
+        </g>
+      </g>
+    </svg>
+    <p id="trip-status" role="status" aria-live="polite"></p>
+    <div id="trip-actions" hidden><button id="trip-retry">再試行</button> <button id="trip-back">出発地に戻る</button></div>
+  </div>
+</section>
 <div class="hud"><div class="status"><span id="connection" role="status">接続中…</span><span id="tower">大阪ハルカス</span><span id="floor">60F</span><button id="share-location" hidden>共有停止</button><span id="location-status" role="status" hidden></span></div><button id="tower-next" hidden>タワー移動</button></div>
 <div id="city-guide" aria-label="方位と国内外の主要都市" hidden></div>
 <div class="credits">3D都市モデル：国土交通省 PLATEAU（2024年度）・<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">国土地理院タイル</a>を加工（SKY COMMONS・推定夜景）</div>

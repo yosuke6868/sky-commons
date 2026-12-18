@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
-import {replaceTowerContext} from './tower-transition.mjs';
+import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs';
 import {createAdaptiveQuality} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
@@ -43,7 +43,7 @@ function creditsFor(target,s={loaded:0,ground:0,failed:0}){
   document.documentElement.dataset.cityTiles=String(s.loaded||0);document.documentElement.dataset.terrainTiles=String(s.ground||0);
 }
 function disposeContext(ctx){
-  if(!ctx||ctx.disposed)return;ctx.disposed=true;ctx.peers?.update([],null,0);ctx.beacons?.update([]);
+  if(!ctx||ctx.disposed)return;ctx.disposed=true;ctx.arrival?.release();ctx.peers?.update([],null,0);ctx.beacons?.update([]);
   ctx.cityGuide?.dispose();ctx.city?.dispose?.();ctx.probes?.dispose?.();ctx.pipeline?.dispose?.();ctx.world?.dispose?.();
   // De-duplicate materials, geometry and textures shared inside the scene.
   const geometries=new Set(),materials=new Set(),textures=new Set();
@@ -63,7 +63,8 @@ function createContext(target){
   const world=target.id==='osaka'?createWorld(scene,{quality,light,onVisualChange}):createTokyoWorld(scene,{map:target,quality,light,onVisualChange});
   ctx.world=world;ctx.alignEntry=true;ctx.player=world.spawn(target.entryFloor).clone();
   const cityFactory=target.id==='osaka'?createOsakaCity:target.region?createRegionalCity:createTokyoCity;
-  ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
+  ctx.arrival=switching?createArrival(camera,target.id==='osaka'?2:1):null;
+  ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,arrival:ctx.arrival,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
   ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
   ctx.probes=createReflectionProbes(renderer,scene,quality,target);ctx.probes.select(target.entryFloor);
   ctx.peers=createPeers(scene,target.floorHeight);ctx.beacons=createBeacons(scene,target.site);
@@ -80,10 +81,11 @@ const ray=new THREE.Raycaster(),focusPoint=new THREE.Vector2(0,0);
 function openDialog(dialog){control.reset();if(!dialog.open)dialog.showModal();control.unlock()}
 function updateConnection(s){$('connection').textContent='● '+s.count+'人'+(s.total>s.count?' / 全'+s.total+'人':'')}
 function updateBeacons(){
+  if(context.disposed)return;
   context.cityGuide.setPlayerMarkers(context.beacons.update(withOwnBeacon(lastCells,ownCell)));
 }
 function alignEntry(){
-  if(!context.alignEntry||!ownCell)return;
+  if(context.disposed||!context.alignEntry||!ownCell)return;
   context.alignEntry=false;
   const marker=beaconPlacement(ownCell,map.site);
   const pose=marker&&beaconEntryPose(map,floor,context.world,marker.position);
@@ -108,8 +110,11 @@ function renderMapUI(){
   const buttons=map.id==='osaka'?'':[...map.levels].reverse().map(f=>'<button data-floor="'+f+'">'+map.label(f)+'</button>').join('');
   // Osaka's four historical choices are preserved with their original labels.
   lift.querySelector('.floors').innerHTML=buttons||[...map.levels].reverse().map(f=>'<button data-floor="'+f+'">'+map.label(f)+'</button>').join('');
-  rememberMap(map.id,storage);const url=new URL(location.href);if(map.id==='osaka')url.searchParams.delete('map');else url.searchParams.set('map',map.id);history.replaceState(null,'',url);
+  if(!switching)rememberDestination();
   creditsFor(map,context.city.stats);control.setView(context.world.spawnYaw,context.world.spawnPitch);
+}
+function rememberDestination(){
+  rememberMap(map.id,storage);const url=new URL(location.href);if(map.id==='osaka')url.searchParams.delete('map');else url.searchParams.set('map',map.id);history.replaceState(null,'',url);
 }
 function findLift(){
   if(!active())return null;
@@ -132,35 +137,73 @@ function setFloor(next){
 function interact(){if(findLift())openDialog(lift)}
 function move(dt){if(active())movePlayer(context.player,context.world.colliders,floor,control.move,control.yaw,dt,map.walkable)}
 function poseState(){const {player,world}=context;return {x:player.x,y:world.floorHeight(floor),z:player.z,yaw:control.yaw,floor,mapId:map.id}}
-function sendPose(){room?.sendPose(poseState())}
+function sendPose(){if(!switching)room?.sendPose(poseState())}
 function applyResolution(ratio){renderer.setPixelRatio(ratio);context.pipeline.setPixelRatio?.(ratio);context.city.resize();document.documentElement.dataset.renderRatio=ratio.toFixed(2)}
-function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
-async function switchTower(){
-  if(!active()||MAPS.length<2)return;
-  const target=nextMap(map.id);mapWarmup.pause(packetFor(target));warmReady=false;
-  switching=true;adaptive.reset();control.reset();nextButton.disabled=true;labelNextTower();
-  // Give the browser one paint for progress, then atomically swap the scene.
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  const previous=context;
-  try{
-    const saved={floor,alignEntry:previous.alignEntry,position:previous.player.clone(),yaw:control.yaw,pitch:control.pitch};
-    const replacement=replaceTowerContext({previous,target,
-      capture:ctx=>({target:ctx.target,...saved}),dispose:disposeContext,create:createContext,
-      restore(ctx,cp){ctx.player.copy(cp.position);ctx.alignEntry=cp.alignEntry;ctx.world.lightFloor(cp.floor);ctx.probes.select(cp.floor)}
-    });
-    const prepared=replacement.context;context=prepared;
-    if(replacement.restored){
-      renderMapUI();floor=saved.floor;$('floor').textContent=map.label(floor);control.setView(saved.yaw,saved.pitch);
-      resize();applyResolution(adaptive.ratio);updateBeacons();lastLight=-Infinity;visualRevision++;sendPose();
-      console.warn('Tower transition recovered',replacement.error);$('connection').textContent='タワー移動失敗';return;
-    }
-    map=target;floor=map.entryFloor;
-    snapshot={players:[],count:0};$('connection').textContent='接続中…';updateBeacons();
-    lastProbeLight=prepared.light.daylight;lastLight=-Infinity;lastAudio=-Infinity;visualRevision=0;probeRevision=0;
-    renderMapUI();alignEntry();resize();applyResolution(adaptive.ratio);sendPose();
-  }catch(error){console.error('Tower transition failed',error);$('connection').textContent='タワー移動失敗・再読み込みしてください';if(context.disposed){location.reload();return}}
-  finally{switching=false;nextButton.disabled=false;labelNextTower();control.reset();if(desktop.matches)control.lock()}
+function resize(){if(context.disposed)return;const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
+let trip=null;
+const panel=$('trip'),statusText=$('trip-status'),actions=$('trip-actions');
+function setProgress(message){
+  if(statusText.textContent!==message)statusText.textContent=message;
 }
+function failTrip(error){
+  trip.cancelDeadline?.();
+  trip.phase='error';panel.dataset.failed='true';
+  console.warn('Tower transition failed',error);
+  setProgress('景観を読み込めませんでした');
+  actions.hidden=false;
+  $('trip-mode').textContent='移動を中断しました';
+  $('trip-retry').focus({preventScroll:true});
+}
+function finishTrip(){
+  trip.cancelDeadline?.();
+  rememberDestination();
+  context.arrival.release();
+  trip=null;panel.hidden=true;switching=false;nextButton.disabled=false;
+  labelNextTower();control.reset();adaptive.reset();sendPose();
+  if(desktop.matches)control.lock();
+}
+async function prepareTrip(back=false){
+  const {origin,target,saved}=trip;
+  const destination=back?origin:target;
+  delete panel.dataset.failed;
+  trip.phase='paint';actions.hidden=true;
+  mapWarmup.pause(packetFor(destination));warmReady=false;
+  const {mode,label,route}=journey(origin.id,target.id);
+  panel.dataset.mode=mode;
+  $('trip-mode').textContent=back?'出発地に戻っています':label+'で移動中';
+  $('trip-route').textContent=back?origin.name:route;
+  setProgress('街並みを準備中');
+  panel.hidden=false;
+  // Let the overlay paint before allocating or releasing WebGL resources.
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(!trip)return;
+  try{
+    const result=replaceTowerContext({previous:context,target:destination,
+      capture:()=>({target:origin}),dispose:disposeContext,create:createContext,restore(){}});
+    context=result.context;map=context.target;floor=map.entryFloor;
+    snapshot={players:[],count:0};$('connection').textContent='接続中…';updateBeacons();
+    lastProbeLight=context.light.daylight;lastLight=lastAudio=-Infinity;visualRevision=probeRevision=0;
+    if(back||result.restored){
+      floor=saved.floor;context.player.copy(saved.position);context.alignEntry=saved.alignEntry;
+      context.world.lightFloor(floor);context.probes.select(floor);
+    }
+    renderMapUI();resize();applyResolution(adaptive.ratio);
+    if(back||result.restored)control.setView(saved.yaw,saved.pitch);
+    else alignEntry();
+    if(result.restored)return failTrip(result.error);
+    trip.phase='drawing';
+    trip.cancelDeadline=arrivalDeadline(context.arrival,()=>failTrip('timeout'));
+  }catch(error){failTrip(error)}
+}
+function switchTower(){
+  if(!active()||MAPS.length<2)return;
+  trip={origin:map,target:nextMap(map.id),saved:{floor,alignEntry:context.alignEntry,
+    position:context.player.clone(),yaw:control.yaw,pitch:control.pitch}};
+  switching=true;adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
+  return prepareTrip();
+}
+$('trip-retry').onclick=()=>{if(trip?.phase==='error')void prepareTrip()};
+$('trip-back').onclick=()=>{if(trip?.phase==='error')void prepareTrip(true)};
 nextButton.addEventListener('click',switchTower);
 desktop.addEventListener?.('change',labelNextTower);
 addEventListener('keydown',event=>{
@@ -193,12 +236,20 @@ attachLocationSender(cell=>{
   ownCell=cell;room?.sendLocation(cell);
   updateBeacons();alignEntry();
 });
-addEventListener('pagehide',()=>{mapWarmup.pause();ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
+addEventListener('pagehide',()=>{trip?.cancelDeadline?.();trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);environmentTarget.dispose();renderer.dispose()});
 let warmReady=false;
 let last=performance.now(), viewWidth=0, viewHeight=0;
 const guideSize=new ResizeObserver(([entry])=>{viewWidth=entry.contentRect.width;viewHeight=entry.contentRect.height});
 guideSize.observe(view);
 function frame(now){
+  if(trip&&trip.phase!=='drawing'){requestAnimationFrame(frame);return}
+  try{renderFrame(now)}catch(error){
+    if(!trip)throw error;
+    failTrip(error);
+  }
+  requestAnimationFrame(frame);
+}
+function renderFrame(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   const {scene,camera,light,world,player,city,pipeline,probes,peers}=context;
   if(now-lastLight>5000){
@@ -213,11 +264,23 @@ function frame(now){
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
   if(!switching&&!document.hidden){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
-  probes.update(now);peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();pipeline.render(dt);
+  if(!trip)probes.update(now);
+  peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();
+  const arrival=trip&&context.arrival;
+  if(arrival?.failed)return failTrip('initial assets');
+  // Avoid filling the GPU queue with empty frames during network waits.
+  if(arrival?.pending)return setProgress(arrival.phase);
+  arrival?.begin();
+  pipeline.render(dt);
+  if(arrival){
+    const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0);
+    if(result==='error')failTrip('initial assets');
+    else if(result==='ready')finishTrip();
+    else setProgress(result);
+  }
   if(!warmReady&&active()&&!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0){
     warmReady=true;
     if(map.id==='osaka')mapWarmup.start();else mapWarmup.resume();
   }
-  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);
