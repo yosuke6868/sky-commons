@@ -16,7 +16,7 @@ const deferred=task=>setTimeout(()=>{
   if(typeof globalThis.requestIdleCallback==='function')globalThis.requestIdleCallback(task,{timeout:750});
   else task();
 },100);
-export function createMapWarmup({fetcher=(...a)=>fetch(...a),schedule=deferred,allowed=()=>true,maxBytes=limit,requestTimeout=10000}={}){
+export function createMapWarmup({fetcher=(...a)=>fetch(...a),schedule=deferred,allowed=()=>true,maxBytes=limit,requestTimeout=10000,handoffMs=120}={}){
   const completed=new Map(),demanded=new Set(),failed=new Set();
   const all=Object.values(firstViewPackets).flat();
   const assets=new Set(all),packets=Object.keys(firstViewPackets);
@@ -76,9 +76,20 @@ export function createMapWarmup({fetcher=(...a)=>fetch(...a),schedule=deferred,a
       if(!assets.has(href))return null;
       signal?.throwIfAborted();
       demanded.add(href);
-      const body=completed.get(href)||(running?.href===href?await running.work:null);
-      signal?.throwIfAborted();
-      return body||null;
+      const ready=completed.get(href);
+      if(ready||running?.href!==href)return ready||null;
+      // Join a healthy transfer briefly. A stalled low-priority fetch should
+      // never hold the selected tower behind the speculative request timeout.
+      const task=running;
+      let handoff;
+      try{
+        return await Promise.race([task.work,new Promise((resolve,reject)=>{
+          const abort=()=>reject(signal.reason);
+          signal?.addEventListener('abort',abort,{once:true});
+          const timer=setTimeout(()=>{task.controller.abort('foreground-takeover');resolve(null)},handoffMs);
+          handoff=()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort)};
+        })]);
+      }finally{handoff?.();signal?.throwIfAborted()}
     }
   };
 }
