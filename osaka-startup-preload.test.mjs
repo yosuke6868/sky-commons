@@ -1,24 +1,36 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {readFile} from 'node:fs/promises';
+import {access,readFile} from 'node:fs/promises';
 
 const html=await readFile(new URL('./index.html',import.meta.url),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-function hints(search,stored,{blocked=false}={}){
+const draco='/vendor/three/examples/jsm/libs/draco/gltf/';
+function hints(search,stored,{blocked=false,wasm=true}={}){
   const existing=[];
   runInNewContext(script,{
-    URLSearchParams,location:{search},
+    URLSearchParams,location:{search},WebAssembly:wasm?{}:undefined,
     localStorage:{getItem(key){assert.equal(key,'commons-map');if(blocked)throw Error('unavailable');return stored}},
-    document:{head:{append:node=>existing.push({tag:node.tag,rel:node.rel,href:node.href})},createElement:tag=>({tag})}
+    document:{head:{append:node=>existing.push({...node})},createElement:tag=>({tag})}
   });
   return existing;
 }
-test('only default or explicitly selected Osaka entry preloads the existing Three core import',()=>{
-  const core=[{tag:'link',rel:'modulepreload',href:'/vendor/three/build/three.core.js'}];
-  assert.deepEqual(hints('',null),core);
-  assert.deepEqual(hints('','osaka'),core);
-  assert.deepEqual(hints('?map=osaka','tokyo-tower'),core);
-  assert.deepEqual(hints('',null,{blocked:true}),core);
+const moduleHint={tag:'link',rel:'modulepreload',href:'/vendor/three/build/three.core.js'};
+const skylines=['/assets/night-overview/skyline.json','/assets/night-overview/27128_chuo-ku.b3dm'];
+const preload=href=>({tag:'link',rel:'preload',as:'fetch',crossOrigin:'anonymous',fetchPriority:'low',href});
+test('ordinary Osaka alone warms the existing first-view resources, with the exact decoder fallback',()=>{
+  const expected=[moduleHint,...[...skylines,draco+'draco_wasm_wrapper.js',draco+'draco_decoder.wasm'].map(preload)];
+  assert.deepEqual(hints('',null),expected);
+  assert.deepEqual(hints('','osaka'),expected);
+  assert.deepEqual(hints('?map=osaka','tokyo-tower'),expected);
+  assert.deepEqual(hints('',null,{blocked:true}),expected);
+  assert.deepEqual(hints('',null,{wasm:false}),[moduleHint,...[...skylines,draco+'draco_decoder.js'].map(preload)]);
   for(const [search,map] of [['?map=tokyo-tower','osaka'],['','azabudai'],['?map=unknown','osaka']])assert.deepEqual(hints(search,map),[]);
+});
+
+test('all hinted Osaka skyline and decoder resources exist in the current package inputs',async()=>{
+  for(const path of [...skylines,...['draco_wasm_wrapper.js','draco_decoder.wasm','draco_decoder.js'].map(name=>draco+name)]){
+    const source=path.replace(/^\/vendor\/three\//,'/node_modules/three/');
+    await access(new URL('.'+source,import.meta.url));
+  }
 });
