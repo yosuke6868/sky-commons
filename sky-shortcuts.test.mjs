@@ -60,3 +60,16 @@ test('normal T is permitted but never modifiers or default-prevented events',()=
   assert.equal(ctx.isSkyShortcut({code:'KeyT',defaultPrevented:true},'KeyT'),false);
   assert.equal(ctx.isSkyShortcut({code:'KeyT',altKey:true},'KeyT'),false);
 });
+
+test('failed entry before consent cannot acquire pointer lock or start location sharing',()=>{
+  for(const action of ['location-accept','location-decline']){
+    const t=setup();
+    t.controls.set('trip',{dataset:{failed:'true'}});
+    let locks=0;
+    t.controls.get('view').requestPointerLock=()=>{locks++};
+    t.click(action);
+    assert.equal(t.controls.get('location-consent').open,false);
+    assert.equal(t.watches(),0);
+    assert.equal(locks,0);
+  }
+});

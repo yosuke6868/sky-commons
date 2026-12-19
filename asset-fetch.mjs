@@ -1,7 +1,7 @@
 import {mapWarmup} from './warm-map-assets.mjs';
 // Bounded retry for transient errors; cancel old-scene requests immediately.
 // Missing tiles are never retried and callers retain their coarse fallback.
-export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,delay=250,retries=1}={}){
+export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,delay=250,retries=1,readTile=false}={}){
   const outer=options.signal;
   if(fetcher===fetch&&typeof url==='string'&&url.startsWith('/assets/')){
     const warmed=await mapWarmup.take(url,outer);
@@ -14,9 +14,13 @@ export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,de
     const signal=outer?AbortSignal.any([outer,timer.signal]):timer.signal;
     try{
       const response=await fetcher(url,{...options,signal});
+      // TilesRenderer accepts an ArrayBuffer directly. Keep the deadline
+      // active until the required building has actually finished downloading.
+      if(readTile&&response.ok)return await response.arrayBuffer();
       if(response.ok||attempt>=retries||![408,429,500,502,503,504].includes(response.status))return response;
       await response.body?.cancel?.();
-    }catch(error){if(outer?.aborted||attempt>=retries)throw error}
+    }catch(error){if(outer?.aborted)throw outer.reason;
+      if(attempt>=retries)throw timer.signal.aborted?timer.signal.reason:error}
     finally{clearTimeout(deadline)}
     await new Promise((resolve,reject)=>{
       if(outer?.aborted){reject(outer.reason);return}
@@ -26,6 +30,11 @@ export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,de
     });
   }
 }
-export function retryTilePlugin(){
-  return {name:'SKY_BOUNDED_TILE_RETRY',fetchData(url,options){return fetchAsset(url,options,{timeout:String(url).startsWith('/')||String(url).startsWith(globalThis.location?.origin+'/')?45000:12000})}};
+export function retryTilePlugin(required=()=>false){
+  return {name:'SKY_BOUNDED_TILE_RETRY',fetchData(url,options){
+    // Leave time for parsing and stable frames inside the 20s arrival budget.
+    if(required(url))return fetchAsset(url,options,{timeout:6000,readTile:true});
+    const local=String(url).startsWith('/')||String(url).startsWith(globalThis.location?.origin+'/');
+    return fetchAsset(url,options,{timeout:local?45000:12000});
+  }};
 }

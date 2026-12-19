@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
-import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=2';
+import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=3';
 import {createAdaptiveQuality,createFramePacer} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
@@ -8,7 +8,7 @@ import {createTokyoWorld} from './tokyo-world.mjs';
 import {createControls} from './controls.mjs?v=26';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs';
+import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs?v=44';
 import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
@@ -16,7 +16,7 @@ import {createAmbience,ambienceExposure} from './ambience.mjs';
 import {createCityGuide} from './city-guide-view.mjs?v=7';
 import {beaconEntryPose,withOwnBeacon} from './beacon-entry.mjs';
 import {beaconPlacement,createBeacons} from './beacons.mjs?v=19';
-import {attachLocationSender,isSkyShortcut,labelDesktopShortcut} from './location-entry.mjs?v=19';
+import {stopLocationSharing,attachLocationSender,isSkyShortcut,labelDesktopShortcut} from './location-entry.mjs?v=20';
 
 import {allowsMapWarmup,mapWarmup,packetFor} from './warm-map-assets.mjs';
 
@@ -176,6 +176,7 @@ function failEntry(){
   setProgress('大阪の景観を読み込めませんでした');
   actions.hidden=false;
   $('trip-retry').textContent='再読み込み';
+  if(!$('share-location').hidden)stopLocationSharing();
 }
 function finishEntry(){
   cancelEntry?.();

@@ -26,10 +26,11 @@ export function journey(from,to){
 
 // The renderer also streams lower-detail tiles for cameras facing away
 // from the window. Only the first camera is the player's actual view.
-export function pendingOsakaView(tiles){
+export function pendingOsakaView(tiles,tilesToCheck=tiles.loadingTiles,url){
   const view=tiles.cameraInfo?.[0];
   if(!view)return false;
-  for(const tile of tiles.loadingTiles){
+  for(const tile of tilesToCheck){
+    if(url&&tile.content?.uri!==url)continue;
     const bounds=tile.engineData?.boundingVolume;
     if(!bounds||!tile.content?.uri?.endsWith('.b3dm'))continue;
     // 3D distance from the deck to the nearest point of the block.

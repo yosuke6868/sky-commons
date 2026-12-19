@@ -171,7 +171,11 @@ test('Osaka waits only on active survey blocks close to the entry camera and in 
   const near=block(500,view);
   assert.equal(arrival.pending,true);
   assert.equal(frame(150),'街並みを読み込み中');
+  assert.equal(pendingOsakaView(tiles,tiles.loadingTiles,near.content.uri),true);
+  assert.equal(pendingOsakaView(tiles,tiles.loadingTiles,'other.b3dm'),false);
   tiles.loadingTiles.delete(near);
+  assert.equal(pendingOsakaView(tiles,new Set([near])),true);
+  assert.equal(pendingOsakaView(tiles),false);
   assert.equal(frame(160),'描画を確認中');
   assert.equal(frame(210),'描画を確認中');
   assert.equal(frame(260),'ready');
