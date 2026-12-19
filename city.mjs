@@ -134,7 +134,7 @@ function createNightAtlas(scene,light,onError){
       tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;
       tex.anisotropy=4;tex.needsUpdate=true;
       uniforms[key].value=tex;uniforms[key+'Ready'].value=1;
-    },undefined,()=>{if(!disposed&&key!=='nightFar'&&light.daylight<.5)onError()});
+    },undefined,()=>{if(!disposed&&light.daylight<.5)onError()});
   }
   // Tessellated ellipsoid surface at 15 m datum below the detailed terrain:
   // no screen-space panorama and no flat horizon cut or hole on tile failure.
@@ -273,6 +273,8 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   // Only use a district fallback until the main renderer has visible survey
   // content for that district. Never superimpose coarse and detailed buildings.
   const skyline=new TilesRenderer('/assets/night-overview/skyline.json');
+  // Keep all headings resident without drawing off-camera districts.
+  skyline.autoDisableRendererCulling=false;
   if(skyline){
     skyline.group.name='PLATEAU distant skyline fallback';skyline.group.applyMatrix4(matrix);scene.add(skyline.group);
     skyline.manager.addHandler(/\.(gltf|glb)$/i,gltf);
@@ -296,8 +298,9 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   for(let i=0;i<4;i++){
     const c=new THREE.PerspectiveCamera(100,1,1,18000);c.rotation.order='YXZ';c.rotation.set(-.40,i*Math.PI/2,0);
     tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);overview.push(c);
+    skyline.setCamera(c);skyline.setResolution(c,quality.overview,quality.overview);
   }
-  tiles.downloadQueue.maxJobsPerOrigin=mobile?(light.night>.5?6:4):quality.name==='high'?10:6;tiles.parseQueue.maxJobs=mobile?1:quality.name==='high'?3:2;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
+  tiles.downloadQueue.maxJobsPerOrigin=mobile?(light.night>.5?6:4):quality.name==='high'?10:6;tiles.parseQueue.maxJobs=mobile?1:2;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
   const nwCamera=new THREE.PerspectiveCamera(104,1,1,18000);
   nwCamera.rotation.order='YXZ';nwCamera.rotation.set(-.40,.75,0);
   let focused=false;
@@ -365,6 +368,11 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   // has arrived; avoids coplanar overlap and holes under partial tile failures.
   const jobs=[],baseZ=12,radius=quality.name==='high'?3:2,maximum=mobile?16:quality.name==='high'?18:17;
   const terrainBudget=mobile?55:quality.name==='high'?195:100;
+  // Only optional aerial refinement can fall back to the local overview.
+  // Track queued and in-flight centre tiles, including child replacements.
+  const terrainDeadline=performance.now()+6000;
+  const central=node=>distance(node.x,node.y,node.z)<1;
+  let centralRunning=0;
   let reservedLeaves=(radius*2+1)**2;
   const cx=Math.floor(tileX(SITE.lon,baseZ)),cy=Math.floor(tileY(SITE.lat,baseZ));
   const distance=(x,y,z)=>Math.hypot(x+.5-tileX(SITE.lon,z),y+.5-tileY(SITE.lat,z))/2**(z-baseZ);
@@ -387,7 +395,9 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   async function run(){
     while(!disposed&&jobs.length){
       jobs.sort((a,b)=>distance(a.x,a.y,a.z)-distance(b.x,b.y,b.z));const node=jobs.shift();
+      if(central(node))centralRunning++;
       try{node.mesh=await groundTile(terrain,node.x,node.y,node.z,quality,light,northwest,nightAtlas,demCache,controller.signal);}catch{}
+      if(central(node))centralRunning--;
       if(disposed){removeMesh(node.mesh);return}
       if(node.mesh){
         ground++;node.mesh.visible=!node.set;
@@ -407,7 +417,11 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   }
   for(let i=0;i<(mobile?3:quality.name==='high'?6:4);i++)run();
   let lastUpdate=-Infinity;return {
-    get nearPending(){return pendingOsakaView(tiles)},
+    get nearPending(){
+      return pendingOsakaView(tiles,true)||!skyline.root||skyline.loadingTiles.size>0||
+        (light.daylight>=.5?!dayOverview.ready:!nightAtlas.ready)||
+        (performance.now()<terrainDeadline&&(centralRunning>0||jobs.some(central)));
+    },
     setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus((northwest.value>.65||floor===61&&light.night>.5)&&Math.cos(camera.rotation.y-.75)>.18);landmark.visible=(northwest.value>.65||floor===61)&&[...visibleModels].some(id=>String(id).includes(LANDMARK.sourceTile))},resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline?.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;nightAtlas.mesh.visible=light.night>.05;dayOverview.update(light);landmark.userData.updateLight?.();camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update();if(skyline){skyline.group.visible=true;skyline.update();const visibleDistricts=new Set([...visibleModels].map(districtOf));for(const [district,model] of skylineModels)model.visible=!visibleDistricts.has(district)}},dispose(){disposed=true;controller.abort();demCache.clear();jobs.length=0;tiles.dispose();skyline.dispose();draco.dispose();for(const mesh of [...terrain.children])removeMesh(mesh);nightAtlas.dispose();dayOverview.dispose();tiles.group.removeFromParent();skyline.group.removeFromParent();terrain.removeFromParent()},get stats(){return {loaded:loaded+skylineModels.size,failed,ground,groundFailed,nightAtlas:nightAtlas.ready,dayOverview:dayOverview.ready,skylineModels:skylineModels.size,skylineShown:[...skylineModels].filter(([,m])=>m.parent&&m.visible).map(([id])=>id),focused,resident:[...residentModels].sort(),visible:[...visibleModels].sort(),landmark:landmark.visible}}};
 }
 export {createTokyoCity} from './tokyo-city.mjs';

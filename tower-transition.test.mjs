@@ -1,7 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAPS,nextMap} from './maps.mjs';
-import {pendingOsakaView,createArrival,journey,replaceTowerContext,arrivalDeadline} from './tower-transition.mjs';
+import {readFile} from 'node:fs/promises';
+import {PerspectiveCamera} from 'three';
+import {createEntryPass} from './render-pipeline.mjs';
+import {loadSurveyPacks,pendingOsakaView,createArrival,journey,replaceTowerContext,arrivalDeadline} from './tower-transition.mjs';
 test('old scene resources are released before new allocation',()=>{
  const old={target:'osaka'},events=[];
  const result=replaceTowerContext({previous:old,target:'tokyo',capture:x=>x,dispose:x=>events.push('dispose '+x.target),create:target=>{events.push('create '+target);return {target}},restore(){assert.fail()}});
@@ -210,4 +213,69 @@ test('travel recovery is available before paint and cancelled across retries',t=
   retry();
   t.mock.timers.tick(25000);
   assert.deepEqual(events,['controls','controls']);
+});
+
+test('all destinations require the last manifest pack, every ground band and room surfaces',async()=>{
+  for(const map of MAPS){
+    const osaka=map.id==='osaka';
+    const {arrival,frame,ground}=fixture(osaka,undefined,{region:map.region,atlasBands:3});
+    const material={userData:{arrivalTexture:'loading'}};
+    arrival.requireSurface(material);
+    if(!osaka){
+      const key=map.region||'tokyo';
+      const {files}=JSON.parse(await readFile('assets/'+key+'-survey/manifest.json','utf8'));
+      const last=files.at(-1);
+      let running=0,peak=0;
+      const land=[...ground,{}];
+      arrival.watch(land[2],'ground');
+      await loadSurveyPacks(files,arrival,async file=>{
+        peak=Math.max(peak,++running);
+        await Promise.resolve();
+        if(file===last)assert.equal(frame(0,{land}),'街並みを読み込み中',map.id);
+        arrival.watch({},'buildings',undefined,{},file===files[0]?'first':file.name);
+        running--;
+      },()=>false);
+      assert.equal(peak,2);
+      assert.equal(frame(10,{land}),'展望室を準備中');
+      material.userData.arrivalTexture='ready';
+      assert.equal(frame(20),'地面を読み込み中');
+      ground.push(land[2]);
+    }else{
+      assert.equal(arrival.pending,true);
+      material.userData.arrivalTexture='ready';
+    }
+    assert.equal(arrival.pending,false);
+    frame(30);frame(80);assert.equal(frame(130),'ready',map.id);
+    material.userData.arrivalTexture='failed';
+    assert.equal(frame(140),'error');
+  }
+});
+
+test('Osaka look-around waits for near tiles behind the player, not distant work',()=>{
+  const view={position:{},frustum:{}};
+  let distance=500;
+  const tile={content:{uri:'a.b3dm'},engineData:{boundingVolume:{
+    distanceToPoint:()=>distance,intersectsFrustum:()=>false
+  }}};
+  const tiles={cameraInfo:[view],loadingTiles:new Set([tile])};
+  assert.equal(pendingOsakaView(tiles,true),true);
+  distance=1500;
+  assert.equal(pendingOsakaView(tiles,true),false);
+});
+
+test('offscreen draws are isolated and a new visual revision discards the GPU fence',()=>{
+  const camera=new PerspectiveCamera(),angles=new Set();
+  let target=null,status=0,deleted=0;
+  const gl={fenceSync:()=>({}),flush(){},clientWaitSync:()=>status,deleteSync(){deleted++},
+    WAIT_FAILED:-1,CONDITION_SATISFIED:1,ALREADY_SIGNALED:2};
+  const pass=createEntryPass({getContext:()=>gl,getRenderTarget:()=>target,setRenderTarget:t=>{target=t},
+    render(scene,view){assert.notEqual(view,camera);assert.ok(target);angles.add(view.rotation.y)}},{},camera);
+  for(let i=0;i<4;i++)assert.equal(pass.prepare(0),false);
+  assert.equal(angles.size,4);assert.equal(target,null);
+  assert.equal(pass.prepare(0),true);pass.submit();
+  assert.equal(pass.complete(),false);
+  status=1;assert.equal(pass.complete(),true);
+  assert.equal(pass.prepare(1),false);
+  assert.equal(pass.submitted,false);assert.equal(deleted,1);
+  pass.reset();
 });

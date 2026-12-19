@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
-import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=2';
+import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=3';
 import {createAdaptiveQuality,createFramePacer} from './adaptive-quality.mjs';
-import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
+import {createRenderPipeline,createReflectionProbes,createEntryPass} from './render-pipeline.mjs?v=2';
 import {createWorld} from './world.mjs';
 import {createTokyoWorld} from './tokyo-world.mjs';
 import {createControls} from './controls.mjs?v=26';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs';
+import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs?v=2';
 import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
@@ -25,7 +25,7 @@ const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('
 const params=new URLSearchParams(location.search);
 let storage;try{storage=globalThis.localStorage}catch{}
 let map=initialMap(params,storage),room,floor=map.entryFloor,lastPose=0,snapshot={players:[],count:0},lastCells=[],ownCell=null;
-let entering=map.id==='osaka',entryFailed=false,cancelEntry;
+let entering=true,entryFailed=false,cancelEntry;
 let switching=false,renderer,context,visualRevision=0,probeRevision=0,lastLight=-Infinity,lastAudio=-Infinity,lastProbeLight=0;
 const quality=graphicsPolicy({mobile:matchMedia('(pointer:coarse)').matches,memory:navigator.deviceMemory||4,cores:navigator.hardwareConcurrency||4,requested:params.get('quality')});
 const touch=matchMedia('(pointer:coarse)').matches;
@@ -46,7 +46,7 @@ function creditsFor(target,s={loaded:0,ground:0,failed:0}){
   document.documentElement.dataset.cityTiles=String(s.loaded||0);document.documentElement.dataset.terrainTiles=String(s.ground||0);
 }
 function disposeContext(ctx){
-  if(!ctx||ctx.disposed)return;ctx.disposed=true;ctx.arrival?.release();ctx.peers?.update([],null,0);ctx.beacons?.update([]);
+  if(!ctx||ctx.disposed)return;ctx.disposed=true;ctx.entryPass?.reset();ctx.arrival?.release();ctx.peers?.update([],null,0);ctx.beacons?.update([]);
   ctx.cityGuide?.dispose();ctx.city?.dispose?.();ctx.probes?.dispose?.();ctx.pipeline?.dispose?.();ctx.world?.dispose?.();
   // De-duplicate materials, geometry and textures shared inside the scene.
   const geometries=new Set(),materials=new Set(),textures=new Set();
@@ -66,16 +66,16 @@ function createContext(target){
   const world=target.id==='osaka'?createWorld(scene,{quality,light,onVisualChange}):createTokyoWorld(scene,{map:target,quality,light,onVisualChange});
   ctx.world=world;ctx.alignEntry=true;ctx.player=world.spawn(target.entryFloor).clone();
   const cityFactory=target.id==='osaka'?createOsakaCity:target.region?createRegionalCity:createTokyoCity;
-  // Give Osaka's external aerial tiles a chance to overlay the local day
-  // image. A stalled imagery host must not hold up a usable local view.
-  const detailDeadline=performance.now()+2000;
-  ctx.arrival=(switching||entering)?createArrival(camera,{
-    osaka:target.id==='osaka',region:target.region,
-    nearPending:()=>ctx.city?.nearPending,
-    needsDetail:()=>target.id==='osaka'&&light.daylight>=.5&&performance.now()<detailDeadline
-  }):null;
-  if(ctx.arrival)scene.traverse(mesh=>{
-    if(mesh.isMesh&&mesh.material?.userData?.arrivalTexture)ctx.arrival.watch(mesh,'surface');
+  ctx.entryPass=createEntryPass(renderer,scene,camera);
+  ctx.arrival=createArrival(camera,{
+    osaka:target.id==='osaka',region:target.region,atlasBands:3,
+    nearPending:()=>ctx.city?.nearPending
+  });
+  scene.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
+      if(material?.userData?.arrivalTexture)ctx.arrival.requireSurface(material);
+    }
   });
   ctx.city=cityFactory(scene,camera,renderer,{map:target,quality,light,arrival:ctx.arrival,onStatus(s){if(!ctx.disposed&&context===ctx)creditsFor(target,s)}});
   ctx.pipeline=createRenderPipeline(renderer,scene,camera,quality,light);
@@ -160,27 +160,29 @@ function move(dt,elapsed){
 function poseState(){const {player,world}=context;return {x:player.x,y:world.floorHeight(floor),z:player.z,yaw:control.yaw,floor,mapId:map.id}}
 function sendPose(){if(!switching)room?.sendPose(poseState())}
 function applyResolution(ratio){renderer.setPixelRatio(ratio);context.pipeline.setPixelRatio?.(ratio);context.city.resize();document.documentElement.dataset.renderRatio=ratio.toFixed(2)}
-function resize(){if(context.disposed)return;const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
+function resize(){if(context.disposed)return;if(entering||switching){visualRevision++;context.entryPass.reset()}const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;const {pipeline,camera,city}=context;pipeline.resize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();city.resize()}
 let trip=null;
 const panel=$('trip'),statusText=$('trip-status'),actions=$('trip-actions');
 function setProgress(message){
   if(statusText.textContent!==message)statusText.textContent=message;
 }
 function startEntryDeadline(){
-  if(entering&&!entryFailed)cancelEntry=arrivalDeadline(context.arrival,failEntry);
+  if(entering&&!entryFailed)cancelEntry=arrivalDeadline(context.arrival,failEntry,()=>{
+    $('trip-retry').textContent='再読み込み';actions.hidden=false;control.unlock();
+  });
 }
 function failEntry(){
   cancelEntry?.();entryFailed=true;
   control.unlock();
   panel.dataset.failed='true';
-  setProgress('大阪の景観を読み込めませんでした');
+  setProgress(map.name+'の景観を読み込めませんでした');
   actions.hidden=false;
   $('trip-retry').textContent='再読み込み';
 }
 function finishEntry(){
   cancelEntry?.();
-  context.arrival.release();
-  entering=false;panel.hidden=true;
+  context.entryPass.reset();context.arrival.release();
+  entering=false;panel.hidden=true;actions.hidden=true;
   $('trip-retry').textContent='再試行';
   $('trip-back').hidden=false;
   adaptive.reset();
@@ -198,7 +200,7 @@ function failTrip(error){
 function finishTrip(){
   trip.cancelDeadline?.();
   rememberDestination();
-  context.arrival?.release();
+  context.entryPass.reset();context.arrival?.release();
   trip=null;panel.hidden=true;switching=false;nextButton.disabled=false;
   labelNextTower();control.reset();adaptive.reset();sendPose();
   if(desktop.matches)control.lock();
@@ -252,7 +254,7 @@ function switchTower(){
   switching=true;pacer?.clear();adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
   return prepareTrip();
 }
-$('trip-retry').onclick=()=>{if(entryFailed)return location.reload();if(trip&&!actions.hidden)void prepareTrip()};
+$('trip-retry').onclick=()=>{if(entering&&!actions.hidden)return location.reload();if(trip&&!actions.hidden)void prepareTrip()};
 $('trip-back').onclick=()=>{if(trip&&!actions.hidden)void prepareTrip(true)};
 nextButton.addEventListener('click',switchTower);
 desktop.addEventListener?.('change',labelNextTower);
@@ -303,7 +305,7 @@ function frame(now){
   if(entryFailed)return;
   if(trip&&trip.phase!=='drawing'){requestAnimationFrame(frame);return}
   try{renderFrame(now)}catch(error){
-    if(entering){console.warn('Osaka entry failed',error);return failEntry()}
+    if(entering){console.warn('Tower entry failed',error);return failEntry()}
     if(!trip)throw error;
     failTrip(error);
   }
@@ -314,7 +316,7 @@ function renderFrame(now){
   const {scene,camera,light,world,player,city,pipeline,probes,peers}=context;
   // Let the stick and DOM respond even if the GPU is still drawing.
   move(dt,elapsed);
-  if(!trip&&pacer?.busy(now))return;
+  if(!trip&&!entering&&pacer?.busy(now))return;
   if(now-lastLight>5000){
     lastLight=now;refreshOsakaLight(light,new Date(),params.get('light'),map.site);world.updateLight();scene.environmentIntensity=.42+.48*light.daylight;renderer.shadowMap.needsUpdate=true;
     if(Math.abs(light.daylight-lastProbeLight)>.025){lastProbeLight=light.daylight;visualRevision++}
@@ -326,29 +328,44 @@ function renderFrame(now){
   if(!switching&&now-lastPose>100){lastPose=now;sendPose()}
   city.setView(floor,player.x,player.z);city.update();
   if(probeRevision!==visualRevision){probeRevision=visualRevision;probes.invalidate?.()}
-  if(!switching&&!document.hidden){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
+  if(!switching&&!entering&&!document.hidden){const ratio=adaptive.sample(now);if(ratio!==null)applyResolution(ratio)}
   if(!trip&&!entering)probes.update(now);
   peers.update(snapshot.players,room?.id,dt,player,floor);updateAction();
   const arrival=trip||entering?context.arrival:null;
   if(entering&&arrival.failed)return failEntry();
   if(arrival?.failed)return failTrip('initial assets');
-  if(arrival&&!arrival.shouldRender(now))return setProgress(arrival.phase);
-  // Render all confirmation frames with the local room reflection.
-  // A material change invalidates the probe and restarts stability.
-  if(arrival&&(map.id==='osaka'||map.region==='seoul')&&!arrival.pending)probes.update(now,true);
+  if(arrival){
+    const pass=context.entryPass;
+    if(arrival.pending){
+      pass.reset();
+      if(!arrival.shouldRender(now))return setProgress(arrival.phase);
+    }else{
+      if(document.hidden||renderer.getContext().isContextLost())return;
+      probes.update(now,true);
+      if(!pass.prepare(visualRevision))return setProgress('周囲の景観を準備中');
+      if(pass.submitted){
+        if(!pass.complete())return;
+        if(entering&&consent.open)return setProgress('準備が整いました');
+        // Recheck the actual view after consent or a delayed GPU fence.
+        // This also presents a fresh canvas in the reveal frame.
+      }
+    }
+  }
   arrival?.begin();
   pipeline.render(dt);
-  if(!trip)pacer?.submitted(now);
   if(arrival){
     const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0,performance.now(),visualRevision);
     if(result==='error')return entering?failEntry():failTrip('initial assets');
     if(result==='ready'){
-      if(!entering)finishTrip();
-      else if(!consent.open)finishEntry();
-      else setProgress('準備が整いました');
+      if(!context.entryPass.submitted)context.entryPass.submit();
+      else if(entering)finishEntry();
+      else finishTrip();
+    }else{
+      if(context.entryPass.submitted)context.entryPass.reset();
+      setProgress(result);
     }
-    else setProgress(result);
   }
+  if(!trip&&!entering)pacer?.submitted(now);
   if(!warmReady&&active()&&!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0){
     warmReady=true;
     if(map.id==='osaka')mapWarmup.start();else mapWarmup.resume();
