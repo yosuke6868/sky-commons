@@ -275,7 +275,11 @@ test('offscreen draws are isolated and a new visual revision discards the GPU fe
   assert.equal(pass.prepare(0),true);pass.submit();
   assert.equal(pass.complete(),false);
   status=1;assert.equal(pass.complete(),true);
+  // A shadow refresh can supersede an already signalled fence.
+  status=0;pass.submit();
+  assert.equal(deleted,1);assert.equal(pass.complete(),false);
+  status=2;assert.equal(pass.complete(),true);
   assert.equal(pass.prepare(1),false);
-  assert.equal(pass.submitted,false);assert.equal(deleted,1);
+  assert.equal(pass.submitted,false);assert.equal(deleted,2);
   pass.reset();
 });

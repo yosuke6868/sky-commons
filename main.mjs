@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
 import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=3';
 import {createAdaptiveQuality,createFramePacer} from './adaptive-quality.mjs';
-import {createRenderPipeline,createReflectionProbes,createEntryPass} from './render-pipeline.mjs?v=2';
+import {createRenderPipeline,createReflectionProbes,createEntryPass} from './render-pipeline.mjs?v=3';
 import {createWorld} from './world.mjs';
 import {createTokyoWorld} from './tokyo-world.mjs';
 import {createControls} from './controls.mjs?v=26';
@@ -351,13 +351,16 @@ function renderFrame(now){
       }
     }
   }
+  // A light refresh may request a new shadow map while the final fence
+  // is pending. Include that draw in the fence before revealing Osaka.
+  const refreshShadow=arrival&&map.id==='osaka'&&renderer.shadowMap.needsUpdate;
   arrival?.begin();
   pipeline.render(dt);
   if(arrival){
     const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0,performance.now(),visualRevision);
     if(result==='error')return entering?failEntry():failTrip('initial assets');
     if(result==='ready'){
-      if(!context.entryPass.submitted)context.entryPass.submit();
+      if(!context.entryPass.submitted||refreshShadow)context.entryPass.submit();
       else if(entering)finishEntry();
       else finishTrip();
     }else{

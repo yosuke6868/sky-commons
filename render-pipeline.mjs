@@ -108,6 +108,7 @@ export function createEntryPass(renderer,scene,camera){
       return false;
     },
     submit(){
+      if(fence)gl.deleteSync(fence);
       fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
       if(!fence)throw Error('Unable to confirm initial GPU work');
       gl.flush();
