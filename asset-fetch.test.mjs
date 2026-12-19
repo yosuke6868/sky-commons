@@ -46,3 +46,36 @@ test('two stalled attempts terminate and scene cancellation stops a body read',a
   await assert.rejects(request,{name:'AbortError'});
   assert.equal(n,3);
 });
+
+test('required tile keeps making progress beyond one inactivity interval',async()=>{
+  let requests=0;
+  const fetcher=async()=>{
+    requests++;
+    return new Response(new ReadableStream({
+      async start(controller){
+        for(const value of [1,2,3,4,5]){
+          await new Promise(resolve=>setTimeout(resolve,25));
+          controller.enqueue(Uint8Array.of(value));
+        }
+        controller.close();
+      }
+    }));
+  };
+  const bytes=await fetchAsset('tile.b3dm',{}, {fetcher,timeout:90,delay:0,readTile:true});
+  assert.deepEqual([...new Uint8Array(bytes)],[1,2,3,4,5]);
+  assert.equal(requests,1);
+});
+
+test('entry cancellation interrupts a pending stream without retrying',async()=>{
+  const entry=new AbortController();
+  let count=0;
+  const fetcher=async()=>{
+    count++;
+    return new Response(new ReadableStream({start(controller){
+      controller.enqueue(Uint8Array.of(1));
+      setTimeout(()=>entry.abort(),10);
+    }}));
+  };
+  await assert.rejects(fetchAsset('tile',{signal:entry.signal},{fetcher,readTile:true}),{name:'AbortError'});
+  assert.equal(count,1);
+});

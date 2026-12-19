@@ -249,11 +249,12 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   const northwest={value:0};
   const mobile=quality===QUALITY.low||quality.name==='low';
   const tiles=new TilesRenderer(mobile?'/assets/osaka-mobile-tiles.json':'/assets/osaka-near-tiles.json');tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
+  const entryTiles=new AbortController();
   let preparing=!!arrival;
   const missing=new Set();
   arrival?.revealed.then(()=>{preparing=false;missing.clear()});
   tiles.registerPlugin(retryTilePlugin(url=>preparing&&url.endsWith('.b3dm')&&
-    pendingOsakaView(tiles,tiles.loadingTiles,url)));
+    pendingOsakaView(tiles,tiles.loadingTiles,url),entryTiles.signal));
   tiles.registerPlugin({name:'LOCAL_NIGHT_OVERVIEW',preprocessURL(url){return light.night>.5&&overviewCache[url]?new URL(overviewCache[url],location.origin).href:url}});
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
@@ -417,6 +418,7 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   }
   for(let i=0;i<(mobile?3:quality.name==='high'?6:4);i++)run();
   let lastUpdate=-Infinity;return {
+    cancelEntryTiles(){entryTiles.abort()},
     get nearPending(){return pendingOsakaView(tiles)||pendingOsakaView(tiles,missing)},
     setView(floor,x,z){northwest.value=floor===60?THREE.MathUtils.smoothstep(-x,0,8)*THREE.MathUtils.smoothstep(-z,0,6):0;focus((northwest.value>.65||floor===61&&light.night>.5)&&Math.cos(camera.rotation.y-.75)>.18);landmark.visible=(northwest.value>.65||floor===61)&&[...visibleModels].some(id=>String(id).includes(LANDMARK.sourceTile))},resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline?.setResolutionFromRenderer(camera,renderer);lastUpdate=-Infinity},update(){const now=performance.now();if(now-lastUpdate<(mobile?120:65))return;lastUpdate=now;nightAtlas.mesh.visible=light.night>.05;dayOverview.update(light);landmark.userData.updateLight?.();camera.updateMatrixWorld();for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}nwCamera.position.copy(camera.position);nwCamera.updateMatrixWorld();tiles.update();
       if(missing.size&&pendingOsakaView(tiles,missing))arrival.fail();

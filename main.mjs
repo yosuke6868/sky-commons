@@ -171,6 +171,7 @@ function startEntryDeadline(){
 }
 function failEntry(){
   cancelEntry?.();entryFailed=true;
+  context.city?.cancelEntryTiles?.();
   control.unlock();
   panel.dataset.failed='true';
   setProgress('大阪の景観を読み込めませんでした');
@@ -188,6 +189,7 @@ function finishEntry(){
   if(desktop.matches)control.lock();
 }
 function failTrip(error){
+  if(trip.phase==='drawing')context.city?.cancelEntryTiles?.();
   trip.cancelDeadline?.();
   trip.phase='error';panel.dataset.failed='true';
   console.warn('Tower transition failed',error);
