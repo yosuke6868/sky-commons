@@ -26,43 +26,63 @@ export function journey(from,to){
 
 // The renderer also streams lower-detail tiles for cameras facing away
 // from the window. Only the first camera is the player's actual view.
-export function pendingOsakaView(tiles){
+export function pendingOsakaView(tiles,around=false){
   const view=tiles.cameraInfo?.[0];
   if(!view)return false;
   for(const tile of tiles.loadingTiles){
     const bounds=tile.engineData?.boundingVolume;
     if(!bounds||!tile.content?.uri?.endsWith('.b3dm'))continue;
     // 3D distance from the deck to the nearest point of the block.
-    if(bounds.distanceToPoint(view.position)<750&&bounds.intersectsFrustum(view.frustum))return true;
+    if(bounds.distanceToPoint(view.position)<750&&(around||bounds.intersectsFrustum(view.frustum)))return true;
   }
   return false;
 }
 
+// The packaged surveys are finite (5–10 files). Bound simultaneous decode
+// buffers and keep the whole manifest on the preparation side of the reveal.
+export async function loadSurveyPacks(files,arrival,load,stopped){
+  if(arrival){
+    if(files.length<arrival.nearPacks)return arrival.fail();
+    arrival.requireSurvey(files.length);
+  }
+  let next=0;
+  async function worker(){
+    while(next<files.length&&!stopped()&&!arrival?.failed){
+      await load(files[next++],!!arrival);
+    }
+  }
+  await Promise.all([worker(),worker()]);
+}
+
 // Use the entry camera only. Discovery drives scheduling, never the reveal.
-// Packaged cities need their foreground packs and both near atlas bands. Osaka
+// Packaged cities register the full manifest and all local atlas bands. Osaka
 // streams individual survey models and has its own local day/night ground.
-export function createArrival(camera,{osaka=false,region,nearPending=()=>false,needsDetail=()=>false}={}){
-  const hooks=new Map(),discovered=new Set(),bands=new Set(),requiredBands=osaka?1:2;
+export function createArrival(camera,{osaka=false,region,nearPending=()=>false,needsDetail=()=>false,atlasBands=2}={}){
+  const hooks=new Map(),discovered=new Set(),bands=new Set(),requiredBands=osaka?1:atlasBands;
   const packs=new Set(),drawn=new Set(),ground=new Set(),details=new Set();
   let priorDetails=new Set();
   let previous=new Set(),revision,stable=0,since=0,lastDraw=performance.now();
   let waitingSurface=false,failed=false,done=false,release;
   const revealed=new Promise(resolve=>{release=resolve});
-  // Seoul splits the view within 2.28 km into four small, distance-sorted
-  // packs. The outer ring and other cities keep streaming independently.
+  // Reject truncated manifests below the previous foreground minimum.
   const nearPacks=region==='seoul'?4:2;
-  const enoughBuildings=()=>discovered.size>=3&&(osaka?!nearPending():packs.size>=nearPacks);
+  let requiredPacks=nearPacks;
+  const surfaces=new Set();
+  const surfacePending=()=>[...surfaces].some(m=>m.userData.arrivalTexture==='loading');
+  const enoughBuildings=()=>discovered.size>=3&&!nearPending()&&(osaka||packs.size>=requiredPacks);
   return {
     revealed,nearPacks,
+    requireSurvey(count){requiredPacks=Math.max(nearPacks,count)},
+    requireSurface(material){surfaces.add(material)},
     release(){
       done=true;
       for(const [mesh,previous] of hooks)mesh.onAfterRender=previous;
-      hooks.clear();discovered.clear();drawn.clear();previous.clear();
+      surfaces.clear();hooks.clear();discovered.clear();drawn.clear();previous.clear();
       release();
     },
-    get pending(){return !failed&&(!enoughBuildings()||bands.size<requiredBands)},
-    get phase(){return !enoughBuildings()?'街並みを読み込み中':'地面を読み込み中'},
-    get failed(){return failed},
+    get pending(){return !failed&&(!enoughBuildings()||bands.size<requiredBands||surfacePending())},
+    get phase(){return surfacePending()?'展望室を準備中':!enoughBuildings()?'街並みを読み込み中':'地面を読み込み中'},
+    get failed(){return failed||[...surfaces].some(m=>m.userData.arrivalTexture==='failed')},
     // Keep rendering occasionally while network data arrives. A completed
     // foreground packet bypasses the throttle on the very next frame.
     shouldRender(now){
@@ -95,7 +115,8 @@ export function createArrival(camera,{osaka=false,region,nearPending=()=>false,n
     fail(){failed=true},
     begin(){details.clear();drawn.clear();ground.clear();waitingSurface=false},
     finish(valid,now=performance.now(),visualRevision=0){
-      if(failed)return 'error';
+      if(this.failed)return 'error';
+      if(surfacePending())waitingSurface=true;
       const cityReady=enoughBuildings()&&drawn.size>=3;
       if(!valid||!cityReady||ground.size<requiredBands||(needsDetail()&&!details.size)||waitingSurface){
         stable=0;

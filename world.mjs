@@ -594,6 +594,38 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     root.add(batch);
   }
   root.traverse(o=>{if(o.isMesh&&!o.material?.transparent){o.receiveShadow=true;o.castShadow=true}});
+  // Within the tower a ray to a lower deck has to cross this slab.
+  // Keep every batch that could protrude past the facade or the floor.
+  const slabY=floorHeight(60)-.01;
+  const below=[];
+  if(quality.name==='low'){
+    for(const mesh of root.children){
+      // Keep timber slats visible at the north window.
+      if(mesh.name!=='static-architecture-batch'||mesh.material===mat.timber)continue;
+      mesh.geometry.computeBoundingBox();
+      const {min,max}=mesh.geometry.boundingBox;
+      if(max.y<slabY-.02&&min.x>=-WIDTH/2&&max.x<=WIDTH/2&&
+          min.z>=-DEPTH/2&&max.z<=DEPTH/2)below.push(mesh);
+    }
+  }
+  const opening=new THREE.Box3(
+    new THREE.Vector3(-VOID_X-.02,slabY-.02,-VOID_Z-.02),
+    new THREE.Vector3(VOID_X+.02,slabY+.02,VOID_Z+.02)
+  );
+  const matrix=new THREE.Matrix4(),frustum=new THREE.Frustum(),hidden=[];
+  function restoreDecks(){
+    for(const mesh of hidden)mesh.visible=true;
+    hidden.length=0;
+  }
+  function cullDecks(camera,renderer){
+    if(!below.length||activeFloor!==60||renderer.shadowMap.autoUpdate||renderer.shadowMap.needsUpdate)return;
+    const {x,y,z}=camera.position;
+    if(y<=slabY+camera.near||Math.abs(x)>=WIDTH/2||Math.abs(z)>=DEPTH/2)return;
+    matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if(frustum.setFromProjectionMatrix(matrix).intersectsBox(opening))return;
+    for(const mesh of below)if(mesh.visible){hidden.push(mesh);mesh.visible=false}
+    return restoreDecks;
+  }
   loadVisuals();
   const variableLights=[];root.traverse(o=>{if(o.isPointLight)variableLights.push(o)});
   function updateLight(){
@@ -606,5 +638,5 @@ export function createWorld(scene,{quality=QUALITY.medium,light=osakaLight(new D
     lightFloor(activeFloor);
   }
   updateLight();
-  return { dispose(){closed=true;mat.dispose();visualAssets.clear()},updateLight, interactables, colliders, windowPosts, floorHeight, spawn, spawnYaw: viewForFloor(60).yaw, spawnPitch: viewForFloor(60).pitch, viewForFloor, walkable, lightFloor };
+  return { cullDecks,dispose(){closed=true;mat.dispose();visualAssets.clear()},updateLight, interactables, colliders, windowPosts, floorHeight, spawn, spawnYaw: viewForFloor(60).yaw, spawnPitch: viewForFloor(60).pitch, viewForFloor, walkable, lightFloor };
 }

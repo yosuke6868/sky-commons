@@ -80,3 +80,44 @@ export function createReflectionProbes(renderer,scene,quality,world=null){
     }
   };
 }
+
+// Upload buffers and sample materials around the spawn, one heading per RAF.
+// A separate camera keeps these draws out of the entry-camera readiness counts.
+export function createEntryPass(renderer,scene,camera){
+  const view=new THREE.PerspectiveCamera(110,1,camera.near,camera.far);
+  const gl=renderer.getContext();
+  let target,heading=0,revision=-1,fence=null;
+  function reset(){
+    if(fence)gl.deleteSync(fence);
+    fence=null;heading=0;target?.dispose();target=null;
+  }
+  return {
+    reset,
+    prepare(version){
+      if(version!==revision){reset();revision=version}
+      if(heading===4)return true;
+      target??=new THREE.WebGLRenderTarget(96,96);
+      const previous=renderer.getRenderTarget();
+      view.position.copy(camera.position);
+      view.rotation.set(-.42,heading*Math.PI/2,0,'YXZ');
+      try{
+        renderer.setRenderTarget(target);
+        renderer.render(scene,view);
+      }finally{renderer.setRenderTarget(previous)}
+      if(++heading===4){target.dispose();target=null}
+      return false;
+    },
+    submit(){
+      if(fence)gl.deleteSync(fence);
+      fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+      if(!fence)throw Error('Unable to confirm initial GPU work');
+      gl.flush();
+    },
+    get submitted(){return !!fence},
+    complete(){
+      const result=gl.clientWaitSync(fence,0,0);
+      if(result===gl.WAIT_FAILED)throw Error('Initial GPU work failed');
+      return result===gl.CONDITION_SATISFIED||result===gl.ALREADY_SIGNALED;
+    }
+  };
+}

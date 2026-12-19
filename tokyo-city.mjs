@@ -1,3 +1,4 @@
+import {loadSurveyPacks} from './tower-transition.mjs';
 import {loadMapTexture} from './warm-map-assets.mjs';
 import {fetchAsset,retryTilePlugin} from './asset-fetch.mjs';
 // Tokyo survey meshes and aerial photographs, shared by both Tokyo locations.
@@ -24,7 +25,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival
   const mobile=quality.name==='low';
   tiles.errorTarget=mobile?15:quality.name==='high'?5:9;tiles.loadAncestors=false;tiles.loadSiblings=!mobile;
   tiles.lruCache.minBytesSize=quality.cache*.55*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
-  tiles.downloadQueue.maxJobsPerOrigin=mobile?5:8;tiles.parseQueue.maxJobs=mobile?1:3;
+  tiles.downloadQueue.maxJobsPerOrigin=mobile?5:8;tiles.parseQueue.maxJobs=1;
   const overview=[];
   for(let i=0;i<4;i++){const c=new THREE.PerspectiveCamera(100,1,1,18000);c.rotation.order='YXZ';c.rotation.set(-.30,i*Math.PI/2,0);tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);overview.push(c)}
   let disposed=false,loaded=0,coarseLoaded=0,failed=0,ground=0,groundFailed=0;
@@ -89,6 +90,9 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival
   tiles.addEventListener('load-error',()=>{failed++;report()});
   const skyline=new TilesRenderer('/assets/tokyo-overview/skyline.json');skyline.group.name='PLATEAU Tokyo local survey overview';skyline.group.applyMatrix4(matrix);scene.add(skyline.group);
   skyline.manager.addHandler(/\.(gltf|glb)$/i,gltf);skyline.setCamera(camera);skyline.setResolutionFromRenderer(camera,renderer);skyline.errorTarget=100;
+  // Keep all headings resident without drawing off-camera districts.
+  skyline.autoDisableRendererCulling=false;
+  for(const c of overview){skyline.setCamera(c);skyline.setResolution(c,quality.overview,quality.overview)}
   skyline.addEventListener('load-model',({scene:model,url,tile})=>{prepare(model);const id=districtId(url)||districtId(tile?.content?.uri);if(id)fallbacks.set(id,model);coarseLoaded++;report()});
   skyline.addEventListener('dispose-model',({scene:model})=>{for(const [id,m] of fallbacks)if(m===model)fallbacks.delete(id)});
   const controller=new AbortController();
@@ -120,16 +124,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival
         report();
       }catch(e){if(!disposed){if(initial)arrival.fail();failed++;console.warn('Tokyo survey fallback',e);report()}}
     }
-    const files=survey.files;
-    if(arrival){
-      if(files.length<2)return arrival.fail();
-      await Promise.all(files.slice(0,2).map(file=>loadPack(file,true)));
-      await arrival.revealed;
-    }
-    for(const file of files.slice(arrival?2:0)){
-      if(disposed)return;
-      await loadPack(file);
-    }
+    await loadSurveyPacks(survey.files,arrival,loadPack,()=>disposed);
   }
   void loadSurvey();
   // Local day/night atlases use real aerial photography and GSI road masks.
@@ -137,7 +132,7 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival
   const loader=new THREE.TextureLoader();
   let elevation=null;
   async function dem(){
-    try{const image=await loadMapTexture(loader,'/assets/tokyo-dem-13.png',controller.signal);const c=document.createElement('canvas');c.width=768;c.height=512;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image.image,0,0);elevation=ctx.getImageData(0,0,c.width,c.height).data;image.dispose()}catch{}
+    try{const image=await loadMapTexture(loader,'/assets/tokyo-dem-13.png',controller.signal);const c=document.createElement('canvas');c.width=768;c.height=512;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image.image,0,0);elevation=ctx.getImageData(0,0,c.width,c.height).data;image.dispose()}catch{if(!disposed)arrival?.fail()}
   }
   function height(x,y,z){
     const u=(x/2**(z-13)-7274)*256,v=(y/2**(z-13)-3225)*256;
@@ -169,12 +164,13 @@ export function createTokyoCity(scene,camera,renderer,{map,quality,light,arrival
           'outgoingLight=mix(outgoingLight*.08+vec3(.009,.011,.016),outgoingLight,daylight);\n#include <opaque_fragment>');
       };
       mat.customProgramCacheKey=()=>night?'tokyo-survey-atlas':'tokyo-survey-far';mat.userData.night=night;
-      const mesh=new THREE.Mesh(geo,mat);mesh.name='Tokyo aerial '+z;if(z===14||z===16)arrival?.watch(mesh,'ground',undefined,z);terrain.add(mesh);ground++;report();
-    }catch(e){if(!disposed){if(z===14||z===16)arrival?.fail();groundFailed++;console.warn('Tokyo atlas',e);report()}}
+      const mesh=new THREE.Mesh(geo,mat);mesh.name='Tokyo aerial '+z;arrival?.watch(mesh,'ground',undefined,z);terrain.add(mesh);ground++;report();
+    }catch(e){if(!disposed){arrival?.fail();groundFailed++;console.warn('Tokyo atlas',e);report()}}
   }
   void dem().then(()=>{if(!disposed){void mosaic({z:12,x:3636,y:1612,side:3},true);for(const spec of atlases)void mosaic(spec)}});
   let last=-Infinity;
   return {
+    get nearPending(){return !skyline.root||skyline.loadingTiles.size>0},
     resize(){tiles.setResolutionFromRenderer(camera,renderer);skyline.setResolutionFromRenderer(camera,renderer);last=-Infinity},
     setView(){},
     update(){const now=performance.now();if(disposed||now-last<(mobile?120:65))return;last=now;for(const c of overview){c.position.copy(camera.position);c.updateMatrixWorld()}tiles.update();skyline.update();const visibleDistricts=new Set(visible.values());for(const [id,m] of fallbacks)m.visible=!visibleDistricts.has(id)&&!localDistricts.has(id)},
