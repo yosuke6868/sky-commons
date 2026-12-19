@@ -33,7 +33,7 @@ const adaptive=createAdaptiveQuality({touch,maximum:Math.min(devicePixelRatio||1
 const desktop=matchMedia('(pointer:fine) and (hover:hover)');
 document.documentElement.dataset.quality=quality.name;
 try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:quality.name==='high'?'high-performance':'default'});configureRenderer(renderer,quality);view.append(renderer.domElement)}catch(e){$('connection').textContent='3D描画を開始できません';throw e}
-const pacer=touch?createFramePacer(renderer.getContext()):null;
+const pacer=createFramePacer(renderer.getContext());
 const pmrem=new THREE.PMREMGenerator(renderer),environment=new RoomEnvironment(),environmentTarget=pmrem.fromScene(environment,.04);
 environment.dispose();pmrem.dispose();
 
@@ -251,7 +251,7 @@ function switchTower(){
   if(!active()||MAPS.length<2)return;
   trip={origin:map,target:nextMap(map.id),saved:{floor,alignEntry:context.alignEntry,
     position:context.player.clone(),yaw:control.yaw,pitch:control.pitch}};
-  switching=true;pacer?.clear();adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
+  switching=true;pacer.clear();adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
   return prepareTrip();
 }
 $('trip-retry').onclick=()=>{if(entering&&!actions.hidden)return location.reload();if(trip&&!actions.hidden)void prepareTrip()};
@@ -296,7 +296,7 @@ attachLocationSender(cell=>{
   ownCell=cell;room?.sendLocation(cell);
   updateBeacons();alignEntry();
 });
-addEventListener('pagehide',()=>{cancelEntry?.();trip?.cancelDeadline?.();trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);pacer?.clear();environmentTarget.dispose();renderer.dispose()});
+addEventListener('pagehide',()=>{cancelEntry?.();trip?.cancelDeadline?.();trip=null;mapWarmup.pause();ambience.close();room?.close();disposeContext(context);pacer.clear();environmentTarget.dispose();renderer.dispose()});
 let warmReady=false;
 let last=performance.now(), viewWidth=0, viewHeight=0;
 const guideSize=new ResizeObserver(([entry])=>{viewWidth=entry.contentRect.width;viewHeight=entry.contentRect.height});
@@ -316,7 +316,7 @@ function renderFrame(now){
   const {scene,camera,light,world,player,city,pipeline,probes,peers}=context;
   // Let the stick and DOM respond even if the GPU is still drawing.
   move(dt,elapsed);
-  if(!trip&&!entering&&pacer?.busy(now))return;
+  if(!trip&&!entering&&pacer.busy(now))return;
   if(now-lastLight>5000){
     lastLight=now;refreshOsakaLight(light,new Date(),params.get('light'),map.site);world.updateLight();scene.environmentIntensity=.42+.48*light.daylight;renderer.shadowMap.needsUpdate=true;
     if(Math.abs(light.daylight-lastProbeLight)>.025){lastProbeLight=light.daylight;visualRevision++}
@@ -371,7 +371,9 @@ function renderFrame(now){
       setProgress(result);
     }
   }
-  if(!trip&&!entering)pacer?.submitted(now);
+  // On low-quality desktop Osaka, fence just the reveal draw. Movement
+  // still updates each RAF, but no idle copies queue ahead of the first step.
+  if(!trip&&!entering&&(touch||(arrival&&map.id==='osaka'&&quality.name==='low')))pacer.submitted(now);
   if(!warmReady&&active()&&!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0){
     warmReady=true;
     if(map.id==='osaka')mapWarmup.start();else mapWarmup.resume();
