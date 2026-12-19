@@ -38,6 +38,8 @@ function decide(allow){
   if(decided)return;decided=true;
   document.dispatchEvent(new Event('sky-entry-look'));
   if(consent.open)consent.close();
+  // A required tile can fail while the consent dialog is still open.
+  if(document.getElementById('trip')?.dataset?.failed==='true')return;
   // Use the consent gesture itself, before geolocation can open a browser prompt.
   // The view exists even if the renderer has not finished loading.
   if(desktop.matches){
