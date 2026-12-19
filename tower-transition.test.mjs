@@ -188,3 +188,26 @@ test('Seoul needs four distinct foreground packs, not the outer ring',()=>{
   assert.equal(createArrival({}).nearPacks,2);
   assert.equal(createArrival({},{region:'yokohama'}).nearPacks,2);
 });
+
+test('travel recovery is available before paint and cancelled across retries',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let scene=null;
+  const events=[];
+  const start=()=>arrivalDeadline(()=>scene,()=>events.push('error'),()=>events.push('controls'));
+  const first=start();
+  t.mock.timers.tick(7999);
+  assert.deepEqual(events,[]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(events,['controls']);
+  first();
+  start();
+  t.mock.timers.tick(19999);
+  assert.deepEqual(events,['controls','controls']);
+  t.mock.timers.tick(1);
+  assert.equal(events.pop(),'error');
+  const retry=start();
+  scene={pending:false};
+  retry();
+  t.mock.timers.tick(25000);
+  assert.deepEqual(events,['controls','controls']);
+});
