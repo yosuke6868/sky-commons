@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {graphicsPolicy} from './graphics.mjs';
 import {createWorld} from './world.mjs';
 
 test('four levels, safe spawns, atrium and exterior bounds',()=>{
@@ -44,4 +45,45 @@ test('floor-local shadows track the selected level and static meshes are batched
   const architecture=scene.getObjectByName('commons-architecture');
   assert.ok(architecture.children.some(o=>o.name==='static-architecture-batch'));
   for(const item of world.interactables)assert.equal(item.mesh.parent,architecture);
+});
+
+test('60F only culls enclosed lower batches outside the atrium view and restores visibility',()=>{
+  const scene=new THREE.Scene(),world=createWorld(scene,{quality:graphicsPolicy({mobile:true})});
+  const camera=new THREE.PerspectiveCamera(62,2/3,.06,65000);
+  const renderer={shadowMap:{autoUpdate:false,needsUpdate:false}};
+  const root=scene.getObjectByName('commons-architecture');
+  const cull=()=>{
+    camera.updateMatrixWorld();
+    return world.cullDecks(camera,renderer);
+  };
+  camera.position.copy(world.spawn(60));camera.position.y+=1.64;
+  const {yaw,pitch}=world.viewForFloor(60);
+  camera.rotation.set(pitch,yaw,0,'YXZ');
+  const restore=cull();
+  const hidden=root.children.filter(mesh=>!mesh.visible);
+  assert.ok(hidden.length>0);
+  for(const mesh of hidden){
+    assert.equal(mesh.name,'static-architecture-batch');
+    const {min,max}=mesh.geometry.boundingBox;
+    assert.ok(max.y<world.floorHeight(60)-.01);
+    assert.ok(min.x>=-16&&max.x<=16&&min.z>=-13&&max.z<=13);
+  }
+  restore();
+  assert.ok(hidden.every(mesh=>mesh.visible));
+  hidden[0].visible=false;
+  cull()();
+  assert.equal(hidden[0].visible,false);
+  hidden[0].visible=true;
+  renderer.shadowMap.needsUpdate=true;
+  assert.equal(cull(),undefined);
+  renderer.shadowMap.needsUpdate=false;
+  camera.lookAt(0,world.floorHeight(60),0);
+  assert.equal(cull(),undefined);
+  camera.rotation.set(pitch,yaw,0,'YXZ');
+  for(const floor of [58,59,61]){
+    world.lightFloor(floor);
+    assert.equal(cull(),undefined);
+  }
+  assert.ok(hidden.every(mesh=>mesh.visible));
+  world.dispose();
 });

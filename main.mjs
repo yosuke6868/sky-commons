@@ -3,7 +3,7 @@ import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './g
 import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=3';
 import {createAdaptiveQuality,createFramePacer} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes,createEntryPass} from './render-pipeline.mjs?v=3';
-import {createWorld} from './world.mjs';
+import {createWorld} from './world.mjs?v=2';
 import {createTokyoWorld} from './tokyo-world.mjs';
 import {createControls} from './controls.mjs?v=26';
 import {connectRoom} from './network.mjs';
@@ -355,7 +355,10 @@ function renderFrame(now){
   // is pending. Include that draw in the fence before revealing Osaka.
   const refreshShadow=arrival&&map.id==='osaka'&&renderer.shadowMap.needsUpdate;
   arrival?.begin();
-  pipeline.render(dt);
+  const restoreDecks=world.cullDecks?.(camera,renderer);
+  try{
+    pipeline.render(dt);
+  }finally{restoreDecks?.()}
   if(arrival){
     const result=arrival.finish(!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0,performance.now(),visualRevision);
     if(result==='error')return entering?failEntry():failTrip('initial assets');
