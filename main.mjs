@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
-import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs';
+import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=2';
 import {createAdaptiveQuality,createFramePacer} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
@@ -198,27 +198,37 @@ function failTrip(error){
 function finishTrip(){
   trip.cancelDeadline?.();
   rememberDestination();
-  context.arrival.release();
+  context.arrival?.release();
   trip=null;panel.hidden=true;switching=false;nextButton.disabled=false;
   labelNextTower();control.reset();adaptive.reset();sendPose();
   if(desktop.matches)control.lock();
 }
 async function prepareTrip(back=false){
   const {origin,target,saved}=trip;
+  trip.cancelDeadline?.();
+  // Before the first swap the original scene is still live and playable.
+  if(back&&!trip.swapped)return finishTrip();
   const destination=back?origin:target;
   delete panel.dataset.failed;
   trip.phase='paint';actions.hidden=true;
-  mapWarmup.pause(packetFor(destination));warmReady=false;
+  // Include both paint frames in the deadline. A retry supersedes any
+  // outstanding animation callback, even if it wakes up after the new trip.
+  const cancel=trip.cancelDeadline=arrivalDeadline(
+    ()=>trip.phase==='drawing'?context.arrival:null,
+    ()=>failTrip('timeout'),()=>{actions.hidden=false}
+  );
   const {mode,label,route}=journey(origin.id,target.id);
   panel.dataset.mode=mode;
   $('trip-mode').textContent=back?'出発地に戻っています':label+'で移動中';
   $('trip-route').textContent=back?origin.name:route;
   setProgress('街並みを準備中');
   panel.hidden=false;
-  // Let the overlay paint before allocating or releasing WebGL resources.
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  if(!trip)return;
   try{
+    mapWarmup.pause(packetFor(destination));warmReady=false;
+    // Let the overlay paint before allocating or releasing WebGL resources.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    if(trip?.cancelDeadline!==cancel||trip.phase!=='paint')return;
+    trip.swapped=true;
     const result=replaceTowerContext({previous:context,target:destination,
       capture:()=>({target:origin}),dispose:disposeContext,create:createContext,restore(){}});
     context=result.context;map=context.target;floor=map.entryFloor;
@@ -233,7 +243,6 @@ async function prepareTrip(back=false){
     else alignEntry();
     if(result.restored)return failTrip(result.error);
     trip.phase='drawing';
-    trip.cancelDeadline=arrivalDeadline(context.arrival,()=>failTrip('timeout'));
   }catch(error){failTrip(error)}
 }
 function switchTower(){
@@ -243,8 +252,8 @@ function switchTower(){
   switching=true;pacer?.clear();adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
   return prepareTrip();
 }
-$('trip-retry').onclick=()=>{if(entryFailed)return location.reload();if(trip?.phase==='error')void prepareTrip()};
-$('trip-back').onclick=()=>{if(trip?.phase==='error')void prepareTrip(true)};
+$('trip-retry').onclick=()=>{if(entryFailed)return location.reload();if(trip&&!actions.hidden)void prepareTrip()};
+$('trip-back').onclick=()=>{if(trip&&!actions.hidden)void prepareTrip(true)};
 nextButton.addEventListener('click',switchTower);
 desktop.addEventListener?.('change',labelNextTower);
 addEventListener('keydown',event=>{

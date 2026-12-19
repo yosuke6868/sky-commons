@@ -119,10 +119,13 @@ export function createArrival(camera,{osaka=false,region,nearPending=()=>false,n
 
 // Let ready geometry finish rendering even if shader compilation occupied
 // the main thread. Never shorten the asset deadline or renew the grace period.
-export function arrivalDeadline(arrival,fail){
+export function arrivalDeadline(source,fail,onSlow){
+  // Offer recovery without interrupting a slow but healthy transfer.
+  const recovery=onSlow&&setTimeout(onSlow,8000);
   let timer=setTimeout(()=>{
-    if(arrival.failed||arrival.pending)return fail();
+    const arrival=typeof source==='function'?source():source;
+    if(!arrival||arrival.failed||arrival.pending)return fail();
     timer=setTimeout(fail,5000);
   },20000);
-  return ()=>clearTimeout(timer);
+  return ()=>{clearTimeout(recovery);clearTimeout(timer)};
 }
