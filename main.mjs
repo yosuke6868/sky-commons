@@ -8,7 +8,7 @@ import {createTokyoWorld} from './tokyo-world.mjs';
 import {createControls} from './controls.mjs?v=26';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {createOsakaCity,createTokyoCity,createRegionalCity} from './city-runtime.mjs?v=44';
+import {createOsakaCity,createTokyoCity,createRegionalCity,osakaEntryAssets} from './city-runtime.mjs?v=45';
 import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
@@ -20,6 +20,7 @@ import {stopLocationSharing,attachLocationSender,isSkyShortcut,labelDesktopShort
 
 import {allowsMapWarmup,mapWarmup,packetFor} from './warm-map-assets.mjs';
 
+mapWarmup.registerOsakaTiles(osakaEntryAssets);
 const $=id=>document.getElementById(id);
 const view=$('view'),lift=$('lift'),consent=$('location-consent'),nextButton=$('tower-next');
 const params=new URLSearchParams(location.search);
@@ -354,7 +355,7 @@ function renderFrame(now){
   }
   if(!warmReady&&active()&&!document.hidden&&!renderer.getContext().isContextLost()&&renderer.info.render.calls>0){
     warmReady=true;
-    if(map.id==='osaka')mapWarmup.start();else mapWarmup.resume();
+    mapWarmup.start(packetFor(nextMap(map.id)));
   }
 }
 requestAnimationFrame(frame);

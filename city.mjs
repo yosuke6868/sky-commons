@@ -1,4 +1,5 @@
-import {pendingOsakaView} from './tower-transition.mjs';
+import {pendingOsakaView,configureOsakaCoverage} from './tower-transition.mjs';
+import {loadMapTexture} from './warm-map-assets.mjs';
 import {fetchAsset,retryTilePlugin} from './asset-fetch.mjs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -11,6 +12,8 @@ import {NIGHT_BUILDINGS_GLSL,NIGHT_ATLAS_GLSL,atlasUv} from './night-city.mjs';
 import nightSpecs from './assets/osaka-night-atlas.json';
 import overviewCache from './assets/night-overview/index.json';
 
+const entryIndex=typeof __OSAKA_ENTRY_INDEX__==='undefined'?{}:__OSAKA_ENTRY_INDEX__;
+export const osakaEntryAssets=Object.values(entryIndex);
 const GSI='https://cyberjapandata.gsi.go.jp/xyz';
 const matrix=earthToLocal();
 function point(x,y,z,h){return ecef(tileLat(y,z),tileLon(x,z),h).applyMatrix4(matrix)}
@@ -109,7 +112,7 @@ function demTile(demCache,signal,x,y,z=13){
 }
 // Locally bundled, geographically aligned night radiance. The broad atlas
 // covers the metro area even before any remote survey/terrain tiles arrive.
-function createNightAtlas(scene,light,onError){
+function createNightAtlas(scene,light,onError,signal){
   let disposed=false;
   const [far,near,detail]=nightSpecs;
   const reference={z:near.z,x:near.x,y:near.y,side:1};
@@ -129,12 +132,12 @@ function createNightAtlas(scene,light,onError){
 
   const loader=new THREE.TextureLoader();
   for(const [spec,key] of [[far,'nightFar'],[near,'nightNear'],[detail,'nightDetail']]){
-    loader.load('/assets/osaka-night-'+spec.z+'.webp',tex=>{
+    loadMapTexture(loader,'/assets/osaka-night-'+spec.z+'.webp',signal).then(tex=>{
       if(disposed){tex.dispose();return}
       tex.flipY=false;tex.colorSpace=THREE.SRGBColorSpace;
       tex.anisotropy=4;tex.needsUpdate=true;
       uniforms[key].value=tex;uniforms[key+'Ready'].value=1;
-    },undefined,()=>{if(!disposed&&key!=='nightFar'&&light.daylight<.5)onError()});
+    },()=>{if(!disposed&&key!=='nightFar'&&light.daylight<.5)onError()});
   }
   // Tessellated ellipsoid surface at 15 m datum below the detailed terrain:
   // no screen-space panorama and no flat horizon cut or hole on tile failure.
@@ -158,7 +161,7 @@ function createNightAtlas(scene,light,onError){
 
 // Real, bundled broad daytime aerial mosaic below the detailed terrain.
 // Keeps an identifiable ground surface while the network tiles load or fail.
-function createDayOverview(scene,light,onError){
+function createDayOverview(scene,light,onError,signal){
   let disposed=false;const n=48,z=12,x=3587,y=1625,side=6,pos=[],uv=[],idx=[];
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     const u=i/n,v=j/n,p=point(x+u*side,y+v*side,z,19);
@@ -168,9 +171,9 @@ function createDayOverview(scene,light,onError){
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);
   const mat=new THREE.MeshBasicMaterial({color:0xffffff,fog:false});const mesh=new THREE.Mesh(geo,mat);mesh.name='GSI Osaka day overview';mesh.visible=false;scene.add(mesh);
   let ready=false;
-  new THREE.TextureLoader().load('/assets/osaka-day-overview-12.webp',tex=>{
+  loadMapTexture(new THREE.TextureLoader(),'/assets/osaka-day-overview-12.webp',signal).then(tex=>{
     if(disposed){tex.dispose();return}tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;mat.map=tex;mat.needsUpdate=true;ready=true;
-  },undefined,()=>{if(!disposed&&light.daylight>=.5)onError()});
+  },()=>{if(!disposed&&light.daylight>=.5)onError()});
   return {mesh,update(light){mesh.visible=ready&&light.daylight>=.5},get ready(){return ready},dispose(){disposed=true;mat.map?.dispose();mat.dispose();geo.dispose();mesh.removeFromParent()}};
 }
 
@@ -252,9 +255,9 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   const entryTiles=new AbortController();
   let preparing=!!arrival;
   const missing=new Set();
-  arrival?.revealed.then(()=>{preparing=false;missing.clear()});
+  arrival?.revealed.then(()=>{preparing=false;missing.clear();if(!disposed)syncCoverage()});
   tiles.registerPlugin(retryTilePlugin(url=>preparing&&url.endsWith('.b3dm')&&
-    pendingOsakaView(tiles,tiles.loadingTiles,url),entryTiles.signal));
+    pendingOsakaView(tiles,tiles.loadingTiles,url),entryTiles.signal,entryIndex));
   tiles.registerPlugin({name:'LOCAL_NIGHT_OVERVIEW',preprocessURL(url){return light.night>.5&&overviewCache[url]?new URL(overviewCache[url],location.origin).href:url}});
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
@@ -294,18 +297,24 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   tiles.setCamera(camera);tiles.setResolutionFromRenderer(camera,renderer);tiles.errorTarget=quality.tiles;
   // The built-in distance-priority path requests selected near ground leaves
   // before high-error, sparse ancestor meshes in distant districts.
-  tiles.loadAncestors=false;tiles.loadSiblings=!mobile;
+  tiles.loadAncestors=false;tiles.loadSiblings=!mobile&&!preparing;
   tiles.errorFalloff=mobile?18:3;tiles.errorFalloffDensity=mobile?.00015:.000065;
   // Coarse all-direction coverage prevents a completely empty skyline when changing view.
   const overview=[];
   for(let i=0;i<4;i++){
     const c=new THREE.PerspectiveCamera(100,1,1,18000);c.rotation.order='YXZ';c.rotation.set(-.40,i*Math.PI/2,0);
-    tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);overview.push(c);
+    overview.push(c);
   }
   tiles.downloadQueue.maxJobsPerOrigin=mobile?(light.night>.5?6:4):quality.name==='high'?10:6;tiles.parseQueue.maxJobs=mobile?1:quality.name==='high'?3:2;tiles.lruCache.minBytesSize=quality.cache*.6*1024**2;tiles.lruCache.maxBytesSize=quality.cache*1024**2;
   const nwCamera=new THREE.PerspectiveCamera(104,1,1,18000);
   nwCamera.rotation.order='YXZ';nwCamera.rotation.set(-.40,.75,0);
   let focused=false;
+  // Start with the actual player's camera only. Auxiliary cameras resume at
+  // the original quality immediately after the entry draw is confirmed.
+  function syncCoverage(){
+    configureOsakaCoverage(tiles,{overview,nwCamera,quality,mobile,focused,preparing});
+  }
+  syncCoverage();
   const priorityScore=tile=>{
     const r=tile?.boundingVolume?.region;
     if(!r)return 0;
@@ -324,19 +333,15 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   function focus(next){
     if(next===focused)return;focused=next;
     if(next){
-      // Keep coarse all-direction geography while focusing nearby NW detail.
-      for(const c of overview)tiles.setResolution(c,mobile?60:110,mobile?60:110);
-      tiles.setCamera(nwCamera);tiles.setResolution(nwCamera,mobile?340:650,mobile?340:650);
+      // Keep the player's detail settings while staging auxiliary cameras.
       tiles.errorTarget=mobile?(light.night>.5?18:7):Math.min(quality.tiles,4);
       tiles.errorFalloff=mobile?(light.night>.5?18:6):3;
-      tiles.loadSiblings=false;
       tiles.lruCache.maxBytesSize=Math.max(quality.cache,mobile?192:quality.cache)*1024**2;
     }else{
-      tiles.deleteCamera(nwCamera);
-      for(const c of overview){tiles.setCamera(c);tiles.setResolution(c,quality.overview,quality.overview);}
-      tiles.errorTarget=quality.tiles;tiles.errorFalloff=mobile?18:3;tiles.loadSiblings=!mobile;
+      tiles.errorTarget=quality.tiles;tiles.errorFalloff=mobile?18:3;
       tiles.lruCache.maxBytesSize=quality.cache*1024**2;
     }
+    syncCoverage();
   }
   const visibleModels=new Set(),residentModels=new Set();
   const landmark=createNorthwestLandmark(light);scene.add(landmark);
@@ -365,7 +370,7 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   });
   const terrain=new THREE.Group();terrain.name='GSI aerial terrain';scene.add(terrain);
   const groundError=()=>arrival?.fail();
-  const nightAtlas=createNightAtlas(scene,light,groundError),dayOverview=createDayOverview(scene,light,groundError);
+  const nightAtlas=createNightAtlas(scene,light,groundError,controller.signal),dayOverview=createDayOverview(scene,light,groundError,controller.signal);
   // The travel overlay can skip initial GPU draws. Tile selection still needs
   // the ECEF-to-local transform before its very first update.
   tiles.group.updateMatrixWorld(true);

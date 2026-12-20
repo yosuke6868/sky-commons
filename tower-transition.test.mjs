@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MAPS,nextMap} from './maps.mjs';
-import {pendingOsakaView,createArrival,journey,replaceTowerContext,arrivalDeadline} from './tower-transition.mjs';
+import {configureOsakaCoverage,pendingOsakaView,createArrival,journey,replaceTowerContext,arrivalDeadline} from './tower-transition.mjs';
 test('old scene resources are released before new allocation',()=>{
  const old={target:'osaka'},events=[];
  const result=replaceTowerContext({previous:old,target:'tokyo',capture:x=>x,dispose:x=>events.push('dispose '+x.target),create:target=>{events.push('create '+target);return {target}},restore(){assert.fail()}});
@@ -37,7 +37,7 @@ function fixture(osaka=false,needsDetail,options={}){
 
 test('heartbeat during discovery, then require main-camera draws of both bands and three models',()=>{
   const {arrival,frame,ground,buildings}=fixture();
-  const now=performance.now()+1000;
+  const now=Math.ceil(performance.now())+1000;
   assert.equal(arrival.shouldRender(now),true);
   assert.equal(arrival.shouldRender(now+649),false);
   assert.equal(arrival.shouldRender(now+650),true);
@@ -214,4 +214,20 @@ test('travel recovery is available before paint and cancelled across retries',t=
   retry();
   t.mock.timers.tick(25000);
   assert.deepEqual(events,['controls','controls']);
+});
+
+test('Osaka reserves entry queues for the main camera and restores identical panorama settings after reveal',()=>{
+  const main={},overview=[{},{},{},{}],nwCamera={},cameras=new Set([main]),res=new Map();
+  const tiles={setCamera:c=>cameras.add(c),deleteCamera:c=>cameras.delete(c),setResolution:(c,x,y)=>res.set(c,[x,y])};
+  for(const mobile of [true,false])for(const focused of [true,false]){
+    const options={overview,nwCamera,quality:{overview:220},mobile,focused};
+    configureOsakaCoverage(tiles,{...options,preparing:true});
+    assert.deepEqual([...cameras],[main]);assert.equal(tiles.loadSiblings,false);
+    configureOsakaCoverage(tiles,{...options,preparing:false});
+    assert.equal(cameras.size,focused?6:5);assert.ok(cameras.has(main));
+    assert.equal(cameras.has(nwCamera),focused);
+    assert.equal(tiles.loadSiblings,!focused&&!mobile);
+    for(const c of overview)assert.deepEqual(res.get(c),Array(2).fill(focused?(mobile?60:110):220));
+    if(focused)assert.deepEqual(res.get(nwCamera),Array(2).fill(mobile?340:650));
+  }
 });

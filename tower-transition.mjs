@@ -39,6 +39,24 @@ export function pendingOsakaView(tiles,tilesToCheck=tiles.loadingTiles,url){
   return false;
 }
 
+// Keep the main camera registered throughout. During entry no view outside
+// that camera can claim the download/DRACO queues used by required tiles.
+export function configureOsakaCoverage(tiles,{overview,nwCamera,quality,mobile,focused,preparing}){
+  for(const camera of overview){
+    if(preparing)tiles.deleteCamera(camera);
+    else{
+      tiles.setCamera(camera);
+      const resolution=focused?(mobile?60:110):quality.overview;
+      tiles.setResolution(camera,resolution,resolution);
+    }
+  }
+  if(!preparing&&focused){
+    tiles.setCamera(nwCamera);const resolution=mobile?340:650;
+    tiles.setResolution(nwCamera,resolution,resolution);
+  }else tiles.deleteCamera(nwCamera);
+  tiles.loadSiblings=!preparing&&!focused&&!mobile;
+}
+
 // Use the entry camera only. Discovery drives scheduling, never the reveal.
 // Packaged cities need their foreground packs and both near atlas bands. Osaka
 // streams individual survey models and has its own local day/night ground.
