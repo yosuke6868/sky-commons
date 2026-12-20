@@ -37,6 +37,7 @@ function event(res, type, data) {
 }
 function allowedStatic(path, threeRoot) {
   if (path === '/city-runtime.mjs') return resolve(root, 'dist/city-runtime.mjs');
+  if (/^\/assets\/osaka-entry\/[a-f0-9]{64}\.b3dm$/.test(path)) return resolve(root, 'dist', path.slice(1));
   if (path === '/') return resolve(root, 'index.html');
   if (path.startsWith('/vendor/three/')) {
     const rel = path.slice('/vendor/three/'.length);

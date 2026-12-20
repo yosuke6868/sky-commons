@@ -18,11 +18,10 @@ function harness({fail,allow=()=>true,hold,maxBytes,handoffMs}={}){
   }});
   return {warm,tasks,requests,run:()=>tasks.shift()?.(),release:()=>resolveHeld?.()};
 }
-test('six visits share five finite first-view packets under the real byte ceiling',async()=>{
-  assert.equal(new Set(MAPS.slice(1).map(packetFor)).size,5);
+test('seven visits share six finite first-view packets under the per-packet byte ceiling',async()=>{
+  assert.equal(new Set(MAPS.map(packetFor)).size,6);
   assert.equal(new Set(keys).size,keys.length);
-  let bytes=0;for(const href of keys)bytes+=(await stat(new URL('.'+href,import.meta.url))).size;
-  assert.ok(bytes<16*1024*1024,bytes);
+  for(const paths of Object.values(firstViewPackets)){let bytes=0;for(const href of paths)bytes+=(await stat(new URL('.'+href,import.meta.url))).size;assert.ok(bytes<16*1024*1024,bytes)}
 });
 test('warm does nothing before opening scene, handles data-saving and reuses exact bytes',async()=>{
   let allowed=false;const {warm,tasks,requests,run}=harness({allow:()=>allowed});
@@ -69,4 +68,17 @@ test('switching to a deliberately stalled matching asset hands off promptly',asy
   assert.ok(performance.now()-start<1000);
   assert.equal(requests[0].options.signal.reason,'foreground-takeover');
   await speculative;
+});
+
+test('return to Osaka prioritizes its packet and only a bounded verified mirror subset',async()=>{
+ const {warm,tasks,requests,run}=harness();
+ const valid='/assets/osaka-entry/'+'a'.repeat(64)+'.b3dm';
+ const huge='/assets/osaka-entry/'+'b'.repeat(64)+'.b3dm';
+ warm.registerOsakaTiles([{path:valid,size:1000},{path:huge,size:5*1024*1024},{path:'/api/not-an-asset',size:1}]);
+ warm.start('osaka');
+ while(tasks.length)await run();
+ assert.equal(requests[0].href,firstViewPackets.osaka[0]);
+ assert.ok(requests.some(x=>x.href===valid));assert.ok(!requests.some(x=>x.href===huge||x.href.startsWith('/api/')));
+ assert.equal(await (await warm.take(valid)).text(),valid);
+ assert.equal(await warm.take(valid),null);
 });

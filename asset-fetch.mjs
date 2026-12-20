@@ -3,9 +3,11 @@ import {mapWarmup} from './warm-map-assets.mjs';
 // Missing tiles are never retried and callers retain their coarse fallback.
 export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,delay=250,retries=1,readTile=false}={}){
   const outer=options.signal;
-  if(fetcher===fetch&&typeof url==='string'&&url.startsWith('/assets/')){
-    const warmed=await mapWarmup.take(url,outer);
-    if(warmed)return new Response(warmed);
+  const localPath=typeof url==='string'&&url.startsWith('/assets/')?url:
+    typeof url==='string'&&globalThis.location?.origin&&url.startsWith(globalThis.location.origin+'/assets/')?url.slice(globalThis.location.origin.length):null;
+  if(fetcher===fetch&&localPath){
+    const warmed=await mapWarmup.take(localPath,outer);
+    if(warmed)return readTile?await warmed.arrayBuffer():new Response(warmed);
   }
   for(let attempt=0;;attempt++){
     outer?.throwIfAborted();
@@ -45,12 +47,28 @@ export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,de
     });
   }
 }
-export function retryTilePlugin(required=()=>false,arrivalSignal){
-  return {name:'SKY_BOUNDED_TILE_RETRY',fetchData(url,options){
-    if(required(url)){
-      const signal=AbortSignal.any([options?.signal,arrivalSignal].filter(Boolean));
-      return fetchAsset(url,{...options,signal},{timeout:6000,readTile:true});
-    }
+export function validPackedTile(bytes){
+  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<28)return false;
+  const view=new DataView(bytes);
+  return view.getUint32(0)===0x6233646d&&view.getUint32(4,true)===1&&view.getUint32(8,true)===bytes.byteLength;
+}
+export async function usePackedTile(url,options,entryIndex,fetcher=fetchAsset){
+  const entry=entryIndex[url];
+  if(!entry)return null;
+  options?.signal?.throwIfAborted();
+  try{
+    const bytes=await fetcher(entry.path,options,{timeout:3500,retries:0,readTile:true});
+    if(validPackedTile(bytes)&&bytes.byteLength===entry.size)return bytes;
+  }catch(error){if(options?.signal?.aborted)throw options.signal.reason}
+  return null;
+}
+export function retryTilePlugin(required=()=>false,arrivalSignal,entryIndex={}){
+  return {name:'SKY_BOUNDED_TILE_RETRY',async fetchData(url,options){
+    const isRequired=required(url);
+    const signal=isRequired?AbortSignal.any([options?.signal,arrivalSignal].filter(Boolean)):options?.signal;
+    const packed=entryIndex[url]?await usePackedTile(url,{...options,signal},entryIndex):null;
+    if(packed)return packed;
+    if(isRequired)return fetchAsset(url,{...options,signal},{timeout:6000,readTile:true});
     const local=String(url).startsWith('/')||String(url).startsWith(globalThis.location?.origin+'/');
     return fetchAsset(url,options,{timeout:local?45000:12000});
   }};
