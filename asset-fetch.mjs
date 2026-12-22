@@ -1,13 +1,13 @@
 import {mapWarmup} from './warm-map-assets.mjs';
 // Bounded retry for transient errors; cancel old-scene requests immediately.
 // Missing tiles are never retried and callers retain their coarse fallback.
-export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,delay=250,retries=1,readTile=false}={}){
+export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,delay=250,retries=1,readTile=false,onProgress}={}){
   const outer=options.signal;
   const localPath=typeof url==='string'&&url.startsWith('/assets/')?url:
     typeof url==='string'&&globalThis.location?.origin&&url.startsWith(globalThis.location.origin+'/assets/')?url.slice(globalThis.location.origin.length):null;
   if(fetcher===fetch&&localPath){
     const warmed=await mapWarmup.take(localPath,outer);
-    if(warmed)return readTile?await warmed.arrayBuffer():new Response(warmed);
+    if(warmed){onProgress?.(warmed.size);return readTile?await warmed.arrayBuffer():new Response(warmed)}
   }
   for(let attempt=0;;attempt++){
     outer?.throwIfAborted();
@@ -28,7 +28,7 @@ export async function fetchAsset(url,options={}, {fetcher=fetch,timeout=12000,de
         progress();
         const stream=response.body.pipeThrough(new TransformStream({
           transform(chunk,controller){
-            if(chunk.byteLength)progress();
+            if(chunk.byteLength){progress();onProgress?.(chunk.byteLength)}
             controller.enqueue(chunk);
           }
         }),{signal});
@@ -52,23 +52,41 @@ export function validPackedTile(bytes){
   const view=new DataView(bytes);
   return view.getUint32(0)===0x6233646d&&view.getUint32(4,true)===1&&view.getUint32(8,true)===bytes.byteLength;
 }
-export async function usePackedTile(url,options,entryIndex,fetcher=fetchAsset){
+// Limit expansion to the exact original size, and honour scene cancellation.
+export async function unpackTile(bytes,entry,signal){
+  if(entry.encoding!=='gzip')return bytes;
+  if(!(bytes instanceof ArrayBuffer)||!Number.isSafeInteger(entry.size)||entry.size<28||entry.size>24*1024*1024||typeof DecompressionStream!=='function')return null;
+  const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'),{signal}).getReader();
+  const output=new Uint8Array(entry.size);let offset=0;
+  try{
+    for(;;){
+      signal?.throwIfAborted();
+      const {done,value}=await reader.read();if(done)break;
+      if(offset+value.byteLength>output.length){await reader.cancel();return null}
+      output.set(value,offset);offset+=value.byteLength;
+    }
+    return offset===output.length?output.buffer:null;
+  }finally{reader.releaseLock()}
+}
+export async function usePackedTile(url,options,entryIndex,fetcher=fetchAsset,onProgress){
   const entry=entryIndex[url];
-  if(!entry)return null;
+  if(!entry||entry.encoding==='gzip'&&typeof DecompressionStream!=='function')return null;
   options?.signal?.throwIfAborted();
   try{
-    const bytes=await fetcher(entry.path,options,{timeout:3500,retries:0,readTile:true});
+    const packed=await fetcher(entry.path,options,{timeout:6000,retries:0,readTile:true,onProgress});
+    const bytes=await unpackTile(packed,entry,options?.signal);
     if(validPackedTile(bytes)&&bytes.byteLength===entry.size)return bytes;
   }catch(error){if(options?.signal?.aborted)throw options.signal.reason}
   return null;
 }
-export function retryTilePlugin(required=()=>false,arrivalSignal,entryIndex={}){
+export function retryTilePlugin(required=()=>false,arrivalSignal,entryIndex={},onRequiredProgress){
   return {name:'SKY_BOUNDED_TILE_RETRY',async fetchData(url,options){
     const isRequired=required(url);
     const signal=isRequired?AbortSignal.any([options?.signal,arrivalSignal].filter(Boolean)):options?.signal;
-    const packed=entryIndex[url]?await usePackedTile(url,{...options,signal},entryIndex):null;
+    const onProgress=isRequired?onRequiredProgress:undefined;
+    const packed=entryIndex[url]?await usePackedTile(url,{...options,signal},entryIndex,fetchAsset,onProgress):null;
     if(packed)return packed;
-    if(isRequired)return fetchAsset(url,{...options,signal},{timeout:6000,readTile:true});
+    if(isRequired)return fetchAsset(url,{...options,signal},{timeout:6000,readTile:true,onProgress});
     const local=String(url).startsWith('/')||String(url).startsWith(globalThis.location?.origin+'/');
     return fetchAsset(url,options,{timeout:local?45000:12000});
   }};

@@ -52,3 +52,26 @@ test('cached exact b3dm wins, corrupted or unavailable mirror falls back to orig
   const c=new AbortController();c.abort();
   await assert.rejects(usePackedTile(uri,{signal:c.signal},index,async()=>{throw c.signal.reason}),{name:'AbortError'});
 });
+
+test('lossless compressed mirror round-trips byte-for-byte and rejects corrupt or oversized payloads',async()=>{
+  const folder=await mkdtemp(join(tmpdir(),'sky-osaka-gzip-'));
+  try{
+    const bytes=block(1024*1024);
+    // Mixed structured data, not just a 28-byte header.
+    for(let i=28;i<bytes.length;i++)bytes[i]=i%251;
+    const uri=entryCandidates(manifests)[0];
+    const result=await packOsakaEntry({manifests,output:folder,maxBytes:bytes.length,maxFile:bytes.length,concurrency:1,
+      fetcher:async()=>new Response(bytes)});
+    const entry=result.index[uri];assert.equal(entry.encoding,'gzip');assert.ok(entry.path.endsWith('.b3dm.gz'));
+    assert.equal(entry.size,bytes.length);assert.ok(entry.transferSize<bytes.length/10);
+    const packed=await readFile(join(folder,entry.path.split('/').at(-1)));
+    const raw=packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength);
+    assert.equal(result.transferBytes,packed.length);
+    assert.deepEqual(Buffer.from(await usePackedTile(uri,{},result.index,async()=>raw)),bytes);
+    assert.equal(await usePackedTile(uri,{},result.index,async()=>raw.slice(0,-5)),null);
+    assert.equal(await usePackedTile(uri,{}, {[uri]:{...entry,size:1024}},async()=>raw),null);
+    assert.equal(await usePackedTile(uri,{}, {[uri]:{...entry,size:bytes.length+1}},async()=>raw),null);
+    const controller=new AbortController();controller.abort();
+    await assert.rejects(usePackedTile(uri,{signal:controller.signal},result.index,async()=>raw),{name:'AbortError'});
+  }finally{await rm(folder,{recursive:true,force:true})}
+});

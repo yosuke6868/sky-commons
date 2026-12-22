@@ -257,7 +257,7 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   const missing=new Set();
   arrival?.revealed.then(()=>{preparing=false;missing.clear();if(!disposed)syncCoverage()});
   tiles.registerPlugin(retryTilePlugin(url=>preparing&&url.endsWith('.b3dm')&&
-    pendingOsakaView(tiles,tiles.loadingTiles,url),entryTiles.signal,entryIndex));
+    pendingOsakaView(tiles,tiles.loadingTiles,url),entryTiles.signal,entryIndex,bytes=>arrival?.noteRequiredProgress(bytes)));
   tiles.registerPlugin({name:'LOCAL_NIGHT_OVERVIEW',preprocessURL(url){return light.night>.5&&overviewCache[url]?new URL(overviewCache[url],location.origin).href:url}});
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);

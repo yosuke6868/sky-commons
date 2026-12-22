@@ -65,7 +65,7 @@ export function createArrival(camera,{osaka=false,region,nearPending=()=>false,n
   const packs=new Set(),drawn=new Set(),ground=new Set(),details=new Set();
   let priorDetails=new Set();
   let previous=new Set(),revision,stable=0,since=0,lastDraw=performance.now();
-  let waitingSurface=false,failed=false,done=false,release;
+  let waitingSurface=false,failed=false,done=false,release,lastRequiredProgress=-Infinity;
   const revealed=new Promise(resolve=>{release=resolve});
   // Seoul splits the view within 2.28 km into four small, distance-sorted
   // packs. The outer ring and other cities keep streaming independently.
@@ -73,6 +73,8 @@ export function createArrival(camera,{osaka=false,region,nearPending=()=>false,n
   const enoughBuildings=()=>discovered.size>=3&&(osaka?!nearPending():packs.size>=nearPacks);
   return {
     revealed,nearPacks,
+    noteRequiredProgress(bytes){if(osaka&&bytes>0)lastRequiredProgress=performance.now()},
+    get progressing(){return osaka&&performance.now()-lastRequiredProgress<6000},
     release(){
       done=true;
       for(const [mesh,previous] of hooks)mesh.onAfterRender=previous;
@@ -141,10 +143,19 @@ export function createArrival(camera,{osaka=false,region,nearPending=()=>false,n
 export function arrivalDeadline(source,fail,onSlow){
   // Offer recovery without interrupting a slow but healthy transfer.
   const recovery=onSlow&&setTimeout(onSlow,8000);
-  let timer=setTimeout(()=>{
+  let elapsed=20000;
+  function check(){
     const arrival=typeof source==='function'?source():source;
-    if(!arrival||arrival.failed||arrival.pending)return fail();
-    timer=setTimeout(fail,5000);
-  },20000);
+    if(!arrival||arrival.failed)return fail();
+    if(!arrival.pending){timer=setTimeout(fail,5000);return}
+    // Continue only on actual bytes of required Osaka tiles, never on
+    // optional downloads, and keep a hard limit even on a trickle.
+    if(arrival.progressing&&elapsed<90000){
+      const interval=Math.min(5000,90000-elapsed);elapsed+=interval;
+      timer=setTimeout(check,interval);return;
+    }
+    fail();
+  }
+  let timer=setTimeout(check,elapsed);
   return ()=>{clearTimeout(recovery);clearTimeout(timer)};
 }

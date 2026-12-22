@@ -82,3 +82,11 @@ test('return to Osaka prioritizes its packet and only a bounded verified mirror 
  assert.equal(await (await warm.take(valid)).text(),valid);
  assert.equal(await warm.take(valid),null);
 });
+
+test('compressed mirrors use transfer size in the speculative budget',async()=>{
+  const {warm,tasks,requests,run}=harness();
+  const good='/assets/osaka-entry/'+'e'.repeat(64)+'.b3dm.gz',tooBig='/assets/osaka-entry/'+'f'.repeat(64)+'.b3dm.gz';
+  warm.registerOsakaTiles([{path:good,size:20*1024*1024,transferSize:3*1024*1024},{path:tooBig,size:4*1024*1024,transferSize:2*1024*1024}]);
+  warm.start('osaka');while(tasks.length)await run();
+  assert.ok(requests.some(r=>r.href===good));assert.ok(!requests.some(r=>r.href===tooBig));
+});
