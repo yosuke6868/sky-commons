@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {graphicsPolicy,osakaLight,refreshOsakaLight,configureRenderer} from './graphics.mjs';
-import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=3';
+import {replaceTowerContext,createArrival,journey,arrivalDeadline} from './tower-transition.mjs?v=4';
 import {createAdaptiveQuality,createFramePacer} from './adaptive-quality.mjs';
 import {createRenderPipeline,createReflectionProbes} from './render-pipeline.mjs';
 import {createWorld} from './world.mjs';
@@ -8,7 +8,7 @@ import {createTokyoWorld} from './tokyo-world.mjs';
 import {createControls} from './controls.mjs?v=26';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {createOsakaCity,createTokyoCity,createRegionalCity,osakaEntryAssets} from './city-runtime.mjs?v=45';
+import {createOsakaCity,createTokyoCity,createRegionalCity,osakaEntryAssets} from './city-runtime.mjs?v=46';
 import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';
@@ -168,7 +168,9 @@ function setProgress(message){
   if(statusText.textContent!==message)statusText.textContent=message;
 }
 function startEntryDeadline(){
-  if(entering&&!entryFailed)cancelEntry=arrivalDeadline(context.arrival,failEntry);
+  if(entering&&!entryFailed)cancelEntry=arrivalDeadline(context.arrival,failEntry,()=>{
+    actions.hidden=false;$('trip-retry').textContent='再読み込み';
+  });
 }
 function failEntry(){
   cancelEntry?.();entryFailed=true;
@@ -183,7 +185,7 @@ function failEntry(){
 function finishEntry(){
   cancelEntry?.();
   context.arrival.release();
-  entering=false;panel.hidden=true;
+  entering=false;panel.hidden=true;actions.hidden=true;
   $('trip-retry').textContent='再試行';
   $('trip-back').hidden=false;
   adaptive.reset();
@@ -256,7 +258,7 @@ function switchTower(){
   switching=true;pacer?.clear();adaptive.reset();control.reset();control.unlock();nextButton.disabled=true;labelNextTower();
   return prepareTrip();
 }
-$('trip-retry').onclick=()=>{if(entryFailed)return location.reload();if(trip&&!actions.hidden)void prepareTrip()};
+$('trip-retry').onclick=()=>{if(entering||entryFailed)return location.reload();if(trip&&!actions.hidden)void prepareTrip()};
 $('trip-back').onclick=()=>{if(trip&&!actions.hidden)void prepareTrip(true)};
 nextButton.addEventListener('click',switchTower);
 desktop.addEventListener?.('change',labelNextTower);

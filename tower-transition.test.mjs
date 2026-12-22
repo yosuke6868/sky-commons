@@ -231,3 +231,17 @@ test('Osaka reserves entry queues for the main camera and restores identical pan
     if(focused)assert.deepEqual(res.get(nwCamera),Array(2).fill(mobile?340:650));
   }
 });
+
+test('only active required Osaka progress extends the existing deadline, with a hard cap',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let errors=0;const arrival={pending:true,progressing:true};
+  const cancel=arrivalDeadline(arrival,()=>errors++);
+  t.mock.timers.tick(20000);assert.equal(errors,0);
+  for(let i=0;i<13;i++)t.mock.timers.tick(5000);
+  t.mock.timers.tick(4999);assert.equal(errors,0);
+  t.mock.timers.tick(1);assert.equal(errors,1);cancel();
+  const stalled={pending:true,progressing:true};
+  arrivalDeadline(stalled,()=>errors++);
+  t.mock.timers.tick(20000);stalled.progressing=false;
+  t.mock.timers.tick(5000);assert.equal(errors,2);
+});

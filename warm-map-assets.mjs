@@ -26,8 +26,9 @@ export function createMapWarmup({fetcher=(...a)=>fetch(...a),schedule=deferred,a
   function registerOsakaTiles(entries){
     let remaining=4*1024*1024;
     for(const entry of entries){
-      if(!/^\/assets\/osaka-entry\/[a-f0-9]{64}\.b3dm$/.test(entry.path)||!Number.isSafeInteger(entry.size)||entry.size<=0||entry.size>remaining||assets.has(entry.path))continue;
-      packetLists.osaka.push(entry.path);assets.add(entry.path);remaining-=entry.size;
+      const size=entry.transferSize??entry.size;
+      if(!/^\/assets\/osaka-entry\/[a-f0-9]{64}\.b3dm(?:\.gz)?$/.test(entry.path)||!Number.isSafeInteger(size)||size<=0||size>remaining||assets.has(entry.path))continue;
+      packetLists.osaka.push(entry.path);assets.add(entry.path);remaining-=size;
     }
   }
   const consume=href=>{const body=completed.get(href);if(body){completed.delete(href);bytes-=body.size}return body||null};

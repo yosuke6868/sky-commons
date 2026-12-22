@@ -1,0 +1,20 @@
+name: Osaka entry verification
+on:
+  push:
+    branches: [perf/osaka-lossless-transfer]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/verify-osaka-pack.mjs

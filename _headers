@@ -51,3 +51,6 @@
   Cache-Control: no-store
 /city-guide-view.mjs
   Cache-Control: no-store
+
+/assets/osaka-entry/*
+  Cache-Control: public, max-age=31536000, immutable

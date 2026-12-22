@@ -1,6 +1,7 @@
 // Mirror the original, byte-for-byte PLATEAU entry blocks into the deployment.
 // Keep the original URLs in the tile tree (including glTF-relative resources).
 import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
@@ -44,7 +45,7 @@ async function readBlock(response,limit){
 // oversized tile is intentionally not in the index; runtime uses PLATEAU.
 export async function packOsakaEntry({manifests,output,fetcher=fetch,timeoutMs=45000,fileTimeoutMs=12000,maxBytes=MAX_ENTRY_BYTES,maxFile=MAX_ENTRY_FILE,concurrency=4,log=console.warn}){
   const urls=entryCandidates(manifests),index={};
-  await mkdir(output,{recursive:true});let used=0;
+  await mkdir(output,{recursive:true});let used=0,transferBytes=0;
   const deadline=AbortSignal.timeout(timeoutMs);
   for(let i=0;i<urls.length&&!deadline.aborted&&used<maxBytes;i+=concurrency){
     const batch=urls.slice(i,i+concurrency);
@@ -58,17 +59,22 @@ export async function packOsakaEntry({manifests,output,fetcher=fetch,timeoutMs=4
     for(let j=0;j<batch.length;j++){
       const bytes=blocks[j],uri=batch[j];
       if(!bytes||used+bytes.length>maxBytes)continue;
-      const name=createHash('sha256').update(uri).update(bytes).digest('hex')+'.b3dm';
-      await writeFile(join(output,name),bytes);
-      index[uri]={path:'/assets/osaka-entry/'+name,size:bytes.length};used+=bytes.length;
+      // Store a lossless transport representation only when worthwhile. The
+      // decoded original remains the size/hash identity of the model.
+      const gzip=gzipSync(bytes,{level:6});
+      const compressed=gzip.length<bytes.length*.95;
+      const body=compressed?gzip:bytes;
+      const name=createHash('sha256').update(uri).update(body).digest('hex')+'.b3dm'+(compressed?'.gz':'');
+      await writeFile(join(output,name),body);
+      index[uri]={path:'/assets/osaka-entry/'+name,size:bytes.length,transferSize:body.length,...(compressed?{encoding:'gzip'}:{})};used+=bytes.length;transferBytes+=body.length;
     }
   }
-  return {index,used,total:urls.length};
+  return {index,used,transferBytes,total:urls.length};
 }
 export async function buildOsakaEntry(root,dist){
   if(process.env.SKY_OSAKA_PACK==='0')return {};
   const manifests=await Promise.all(['near','mobile'].map(async kind=>JSON.parse(await readFile(new URL('assets/osaka-'+kind+'-tiles.json',root),'utf8'))));
   const result=await packOsakaEntry({manifests,output:new URL('assets/osaka-entry/',dist).pathname});
-  console.log('Osaka entry: '+Object.keys(result.index).length+'/'+result.total+' survey tiles, '+result.used+' bytes');
+  console.log('Osaka entry: '+Object.keys(result.index).length+'/'+result.total+' survey tiles, '+result.used+' original bytes, '+result.transferBytes+' transfer bytes');
   return result.index;
 }

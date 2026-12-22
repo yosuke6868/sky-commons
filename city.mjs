@@ -257,7 +257,7 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   const missing=new Set();
   arrival?.revealed.then(()=>{preparing=false;missing.clear();if(!disposed)syncCoverage()});
   tiles.registerPlugin(retryTilePlugin(url=>preparing&&url.endsWith('.b3dm')&&
-    pendingOsakaView(tiles,tiles.loadingTiles,url),entryTiles.signal,entryIndex));
+    pendingOsakaView(tiles,tiles.loadingTiles,url),entryTiles.signal,entryIndex,bytes=>arrival?.noteRequiredProgress(bytes)));
   tiles.registerPlugin({name:'LOCAL_NIGHT_OVERVIEW',preprocessURL(url){return light.night>.5&&overviewCache[url]?new URL(overviewCache[url],location.origin).href:url}});
   const draco=new DRACOLoader(tiles.manager).setDecoderPath('/vendor/three/examples/jsm/libs/draco/gltf/').setWorkerLimit(2);
   const gltf=new GLTFLoader(tiles.manager).setDRACOLoader(draco);
@@ -328,7 +328,8 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   };
   for(const queue of [tiles.downloadQueue,tiles.parseQueue]){
     const original=queue.priorityCallback;
-    queue.priorityCallback=(a,b)=>focused?priorityScore(a)-priorityScore(b)||original?.(a,b)||0:original?.(a,b)||0;
+    const required=tile=>Number(preparing&&pendingOsakaView(tiles,[tile]));
+    queue.priorityCallback=(a,b)=>required(a)-required(b)||(focused?priorityScore(a)-priorityScore(b):0)||original?.(a,b)||0;
   }
   function focus(next){
     if(next===focused)return;focused=next;
