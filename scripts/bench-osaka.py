@@ -77,6 +77,9 @@ def category(url):
 def run(browser, label,url,profile,args):
     ctx=browser.new_context(viewport={'width':args.width,'height':args.height},device_scale_factor=1,ignore_https_errors=args.ignore_https_errors,service_workers='block')
     page=ctx.new_page();cdp=ctx.new_cdp_session(page)
+    if args.stall_plateau:
+        # Deliberately hold official-host requests. Local mirror traffic remains real.
+        page.route("https://assets.cms.plateau.reearth.io/**",lambda route: None)
     cdp.send('Network.enable');cdp.send('Network.setCacheDisabled',{'cacheDisabled':True})
     if profile!='fast':
         mbps,latency=map(float,profile.split(':'))
@@ -125,7 +128,7 @@ def run(browser, label,url,profile,args):
     for e in state.get('phases',[]):
         if e['end']>endpoint:continue
         v=phases[e['name']];ms=e['end']-e['start'];v['count']+=1;v['sumMs']+=ms;v['maxMs']=max(v['maxMs'],ms)
-    result={'label':label,'profile':profile,'viewport':[args.width,args.height],'quality':args.quality,'light':args.light,'endpointMs':endpoint,'events':state['events'],'state':{k:v for k,v in state.items() if k!='phases'},'network':dict(buckets),'phases':dict(phases),'requests':rows,'errors':errors}
+    result={'label':label,'profile':profile,'stallPlateau':args.stall_plateau,'viewport':[args.width,args.height],'quality':args.quality,'light':args.light,'endpointMs':endpoint,'events':state['events'],'state':{k:v for k,v in state.items() if k!='phases'},'network':dict(buckets),'phases':dict(phases),'requests':rows,'errors':errors}
     if args.screens:
         if args.settle_seconds and 'reveal' in state['events']:
             page.wait_for_timeout(args.settle_seconds*1000)
@@ -139,7 +142,7 @@ def run(browser, label,url,profile,args):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('targets',nargs='+',help='LABEL=dist_directory or LABEL=https://host')
-    ap.add_argument('--sync-gpu',action='store_true',help='Diagnostic only: block on first GPU completion; do not compare these times with normal runs.');ap.add_argument('--browser',default=os.environ.get('CHROMIUM'));ap.add_argument('--proxy',default=None);ap.add_argument('--swiftshader',action='store_true');ap.add_argument('--ignore-https-errors',action='store_true')
+    ap.add_argument('--stall-plateau',action='store_true',help='Diagnostic only: hold external PLATEAU requests without responding.');ap.add_argument('--sync-gpu',action='store_true',help='Diagnostic only: block on first GPU completion; do not compare these times with normal runs.');ap.add_argument('--browser',default=os.environ.get('CHROMIUM'));ap.add_argument('--proxy',default=None);ap.add_argument('--swiftshader',action='store_true');ap.add_argument('--ignore-https-errors',action='store_true')
     ap.add_argument('--profiles',nargs='+',default=['fast','5:150'],help='fast or Mbps:latency_ms')
     ap.add_argument('--quality',default='low',choices=['low','medium','high']);ap.add_argument('--light',default='day',choices=['day','night']);ap.add_argument('--width',type=int,default=640);ap.add_argument('--height',type=int,default=360);ap.add_argument('--timeout',type=int,default=100);ap.add_argument('--repeat',type=int,default=1);ap.add_argument('--screens');ap.add_argument('--settle-seconds',type=int,default=0,help='Optional screenshot delay after reveal, not included in entry metrics.');ap.add_argument('--output',default='osaka-benchmark.json')
     args=ap.parse_args();targets=[];servers=[]

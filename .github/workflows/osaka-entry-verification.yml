@@ -1,7 +1,7 @@
 name: Osaka entry verification
 on:
   push:
-    branches: [perf/osaka-lossless-transfer]
+    branches: [perf/osaka-lossless-transfer, perf/osaka-mirror-queue]
   workflow_dispatch:
 permissions:
   contents: read
