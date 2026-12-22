@@ -8,7 +8,7 @@ import {createTokyoWorld} from './tokyo-world.mjs';
 import {createControls} from './controls.mjs?v=26';
 import {connectRoom} from './network.mjs';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {createOsakaCity,createTokyoCity,createRegionalCity,osakaEntryAssets} from './city-runtime.mjs?v=46';
+import {createOsakaCity,createTokyoCity,createRegionalCity,osakaEntryAssets} from './city-runtime.mjs?v=47';
 import {createPeers} from './peers.mjs';
 import {MAPS,initialMap,rememberMap,nextMap} from './maps.mjs';
 import {movePlayer} from './movement.mjs';

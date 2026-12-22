@@ -1,6 +1,7 @@
 import {pendingOsakaView,configureOsakaCoverage} from './tower-transition.mjs';
 import {loadMapTexture} from './warm-map-assets.mjs';
 import {fetchAsset,retryTilePlugin} from './asset-fetch.mjs';
+import {OsakaDownloadQueue} from './osaka-download-queue.mjs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
@@ -252,6 +253,9 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   const northwest={value:0};
   const mobile=quality===QUALITY.low||quality.name==='low';
   const tiles=new TilesRenderer(mobile?'/assets/osaka-mobile-tiles.json':'/assets/osaka-near-tiles.json');tiles.group.name='PLATEAU Osaka 2024';tiles.group.applyMatrix4(matrix);scene.add(tiles.group);
+  const downloadQueue=new OsakaDownloadQueue(entryIndex);
+  downloadQueue.priorityCallback=tiles.downloadQueue.priorityCallback;
+  tiles.downloadQueue=downloadQueue;
   const entryTiles=new AbortController();
   let preparing=!!arrival;
   const missing=new Set();
@@ -281,6 +285,7 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   // Only use a district fallback until the main renderer has visible survey
   // content for that district. Never superimpose coarse and detailed buildings.
   const skyline=new TilesRenderer('/assets/night-overview/skyline.json');
+  skyline.downloadQueue=downloadQueue;
   if(skyline){
     skyline.group.name='PLATEAU distant skyline fallback';skyline.group.applyMatrix4(matrix);scene.add(skyline.group);
     skyline.manager.addHandler(/\.(gltf|glb)$/i,gltf);
