@@ -1,0 +1,1422 @@
+{
+  "environment": "Chromium 158.0.8127.0 / SwiftShader; one run per condition, local instrumented builds, real external asset requests, network throttling using CDP; room excluded in totals",
+  "runs": [
+    {
+      "label": "experiment-priority",
+      "profile": "fast",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 5863.800000000279,
+      "events": {
+        "consent": 4383,
+        "reveal": 5863.800000000279
+      },
+      "state": {
+        "events": {
+          "consent": 4383,
+          "reveal": 5863.800000000279
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": false,
+        "now": 6158,
+        "status": "描画を確認中",
+        "tiles": "7",
+        "ground": "6",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2548283,
+          "encodedBody": 2537870,
+          "finishedWire": 2558436,
+          "wireEstimate": 2558436
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 15,
+          "complete": 13,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 973886,
+          "finishedWire": 976451,
+          "wireEstimate": 976451
+        },
+        "room": {
+          "requests": 2,
+          "complete": 0,
+          "failed": 0,
+          "decodedBody": 734,
+          "encodedBody": 734,
+          "finishedWire": 0,
+          "wireEstimate": 734
+        },
+        "mirror": {
+          "requests": 6,
+          "complete": 6,
+          "failed": 0,
+          "decodedBody": 2266129,
+          "encodedBody": 2266129,
+          "finishedWire": 2267459,
+          "wireEstimate": 2267459
+        },
+        "plateau": {
+          "requests": 4,
+          "complete": 0,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 0,
+          "finishedWire": 0,
+          "wireEstimate": 0
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 76.79999999981374,
+          "maxMs": 76.79999999981374
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 444,
+          "maxMs": 444
+        },
+        "cityUpdate": {
+          "count": 31,
+          "sumMs": 22.19999999878928,
+          "maxMs": 12.199999999720603
+        },
+        "renderSubmit": {
+          "count": 8,
+          "sumMs": 2567.899999999907,
+          "maxMs": 1522.2999999998137
+        },
+        "dracoDecodeWall": {
+          "count": 8,
+          "sumMs": 361.39999999897555,
+          "maxMs": 149.20000000018626
+        },
+        "gltfParseWall": {
+          "count": 7,
+          "sumMs": 224.60000000009313,
+          "maxMs": 154.89999999990687
+        },
+        "probeSubmit": {
+          "count": 6,
+          "sumMs": 0.10000000009313226,
+          "maxMs": 0.10000000009313226
+        }
+      },
+      "errors": [],
+      "syncGpu": false
+    },
+    {
+      "label": "main",
+      "profile": "fast",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 8868.200000000186,
+      "events": {
+        "consent": 712.2999999998137,
+        "reveal": 8868.200000000186
+      },
+      "state": {
+        "events": {
+          "consent": 712.2999999998137,
+          "reveal": 8868.200000000186
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": false,
+        "now": 9312,
+        "status": "描画を確認中",
+        "tiles": "13",
+        "ground": "65",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2545801,
+          "encodedBody": 2535388,
+          "finishedWire": 2555954,
+          "wireEstimate": 2555954
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 102,
+          "complete": 102,
+          "failed": 0,
+          "decodedBody": 618,
+          "encodedBody": 6020444,
+          "finishedWire": 6039286,
+          "wireEstimate": 6039286
+        },
+        "room": {
+          "requests": 3,
+          "complete": 0,
+          "failed": 1,
+          "decodedBody": 1101,
+          "encodedBody": 1101,
+          "finishedWire": 0,
+          "wireEstimate": 1101
+        },
+        "plateau": {
+          "requests": 14,
+          "complete": 8,
+          "failed": 0,
+          "decodedBody": 11122206,
+          "encodedBody": 10832865,
+          "finishedWire": 573847,
+          "wireEstimate": 10835248
+        },
+        "mirror": {
+          "requests": 9,
+          "complete": 9,
+          "failed": 0,
+          "decodedBody": 36017776,
+          "encodedBody": 36017776,
+          "finishedWire": 36019852,
+          "wireEstimate": 36019852
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 52.3000000002794,
+          "maxMs": 52.3000000002794
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 353.60000000009313,
+          "maxMs": 353.60000000009313
+        },
+        "cityUpdate": {
+          "count": 274,
+          "sumMs": 100.30000000074506,
+          "maxMs": 43.3000000002794
+        },
+        "dracoDecodeWall": {
+          "count": 12,
+          "sumMs": 310.39999999990687,
+          "maxMs": 88.89999999990687
+        },
+        "gltfParseWall": {
+          "count": 11,
+          "sumMs": 284.89999999990687,
+          "maxMs": 90.8000000002794
+        },
+        "renderSubmit": {
+          "count": 18,
+          "sumMs": 2127.399999999441,
+          "maxMs": 1648.1999999997206
+        },
+        "probeSubmit": {
+          "count": 9,
+          "sumMs": 0.0,
+          "maxMs": 0
+        }
+      },
+      "errors": [],
+      "syncGpu": false
+    },
+    {
+      "label": "old",
+      "profile": "fast",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 8625.100000000093,
+      "events": {
+        "consent": 728.4000000003725,
+        "reveal": 8625.100000000093
+      },
+      "state": {
+        "events": {
+          "consent": 728.4000000003725,
+          "reveal": 8625.100000000093
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": false,
+        "now": 9063.30000000028,
+        "status": "描画を確認中",
+        "tiles": "23",
+        "ground": "46",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2535940,
+          "encodedBody": 2525527,
+          "finishedWire": 2546093,
+          "wireEstimate": 2546093
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 67,
+          "complete": 66,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 3243564,
+          "finishedWire": 3349793,
+          "wireEstimate": 3349793
+        },
+        "room": {
+          "requests": 3,
+          "complete": 0,
+          "failed": 0,
+          "decodedBody": 1101,
+          "encodedBody": 1101,
+          "finishedWire": 0,
+          "wireEstimate": 1101
+        },
+        "plateau": {
+          "requests": 41,
+          "complete": 40,
+          "failed": 0,
+          "decodedBody": 93983854,
+          "encodedBody": 94035793,
+          "finishedWire": 95031816,
+          "wireEstimate": 95031816
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 49.799999999813735,
+          "maxMs": 49.799999999813735
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 379.6999999997206,
+          "maxMs": 379.6999999997206
+        },
+        "cityUpdate": {
+          "count": 241,
+          "sumMs": 92.60000000009313,
+          "maxMs": 15.199999999720603
+        },
+        "dracoDecodeWall": {
+          "count": 21,
+          "sumMs": 836.2999999993481,
+          "maxMs": 140.60000000009313
+        },
+        "gltfParseWall": {
+          "count": 20,
+          "sumMs": 798.6000000014901,
+          "maxMs": 141.89999999990687
+        },
+        "renderSubmit": {
+          "count": 12,
+          "sumMs": 2171.1999999997206,
+          "maxMs": 1732.6000000000931
+        },
+        "probeSubmit": {
+          "count": 3,
+          "sumMs": 0.0,
+          "maxMs": 0
+        }
+      },
+      "errors": [],
+      "syncGpu": false
+    },
+    {
+      "label": "experiment-priority",
+      "profile": "12:150",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 16316.899999999907,
+      "events": {
+        "consent": 570.1999999997206,
+        "reveal": 16316.899999999907
+      },
+      "state": {
+        "events": {
+          "consent": 570.1999999997206,
+          "reveal": 16316.899999999907
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": false,
+        "now": 16412.19999999972,
+        "status": "描画を確認中",
+        "tiles": "7",
+        "ground": "6",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2548283,
+          "encodedBody": 2537870,
+          "finishedWire": 2558436,
+          "wireEstimate": 2558436
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 15,
+          "complete": 12,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 91193,
+          "finishedWire": 878829,
+          "wireEstimate": 878829
+        },
+        "room": {
+          "requests": 3,
+          "complete": 0,
+          "failed": 1,
+          "decodedBody": 1101,
+          "encodedBody": 1101,
+          "finishedWire": 0,
+          "wireEstimate": 1101
+        },
+        "mirror": {
+          "requests": 6,
+          "complete": 6,
+          "failed": 0,
+          "decodedBody": 2266129,
+          "encodedBody": 2266129,
+          "finishedWire": 2267459,
+          "wireEstimate": 2267459
+        },
+        "plateau": {
+          "requests": 4,
+          "complete": 0,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 0,
+          "finishedWire": 0,
+          "wireEstimate": 0
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 85.10000000009313,
+          "maxMs": 85.10000000009313
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 339.5,
+          "maxMs": 339.5
+        },
+        "cityUpdate": {
+          "count": 35,
+          "sumMs": 32.99999999906868,
+          "maxMs": 10.199999999720603
+        },
+        "renderSubmit": {
+          "count": 18,
+          "sumMs": 2624.600000000559,
+          "maxMs": 1432.4000000003725
+        },
+        "dracoDecodeWall": {
+          "count": 8,
+          "sumMs": 559.3999999994412,
+          "maxMs": 166.60000000009313
+        },
+        "gltfParseWall": {
+          "count": 7,
+          "sumMs": 1086.5000000009313,
+          "maxMs": 851.9000000003725
+        },
+        "probeSubmit": {
+          "count": 9,
+          "sumMs": 0.10000000009313226,
+          "maxMs": 0.10000000009313226
+        }
+      },
+      "errors": [],
+      "syncGpu": false
+    },
+    {
+      "label": "main",
+      "profile": "12:150",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 23205.69999999972,
+      "events": {
+        "consent": 706.6999999997206,
+        "fail": 23205.69999999972
+      },
+      "state": {
+        "events": {
+          "consent": 706.6999999997206,
+          "fail": 23205.69999999972
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": false,
+        "now": 23427.5,
+        "status": "大阪の景観を読み込めませんでした",
+        "tiles": "3",
+        "ground": "65",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2545801,
+          "encodedBody": 2535388,
+          "finishedWire": 2555954,
+          "wireEstimate": 2555954
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 102,
+          "complete": 102,
+          "failed": 0,
+          "decodedBody": 618,
+          "encodedBody": 0,
+          "finishedWire": 6039243,
+          "wireEstimate": 6039243
+        },
+        "room": {
+          "requests": 4,
+          "complete": 0,
+          "failed": 3,
+          "decodedBody": 1468,
+          "encodedBody": 1468,
+          "finishedWire": 0,
+          "wireEstimate": 1468
+        },
+        "plateau": {
+          "requests": 7,
+          "complete": 7,
+          "failed": 0,
+          "decodedBody": 383702,
+          "encodedBody": 83705,
+          "finishedWire": 385853,
+          "wireEstimate": 385853
+        },
+        "mirror": {
+          "requests": 6,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 13617488,
+          "encodedBody": 13611488,
+          "finishedWire": 846744,
+          "wireEstimate": 13611948
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 51.5,
+          "maxMs": 51.5
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 446.0,
+          "maxMs": 446.0
+        },
+        "cityUpdate": {
+          "count": 401,
+          "sumMs": 132.4999999976717,
+          "maxMs": 14.200000000186265
+        },
+        "renderSubmit": {
+          "count": 25,
+          "sumMs": 2566.399999999907,
+          "maxMs": 1283.3999999999069
+        },
+        "dracoDecodeWall": {
+          "count": 4,
+          "sumMs": 90.89999999990687,
+          "maxMs": 43.89999999990687
+        },
+        "gltfParseWall": {
+          "count": 3,
+          "sumMs": 120.89999999990687,
+          "maxMs": 114.3000000002794
+        }
+      },
+      "errors": [],
+      "syncGpu": false
+    },
+    {
+      "label": "old",
+      "profile": "12:150",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 25319.30000000028,
+      "events": {
+        "consent": 548.9000000003725,
+        "fail": 25319.30000000028
+      },
+      "state": {
+        "events": {
+          "consent": 548.9000000003725,
+          "fail": 25319.30000000028
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": false,
+        "now": 26308.200000000186,
+        "status": "大阪の景観を読み込めませんでした",
+        "tiles": "8",
+        "ground": "44",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2535940,
+          "encodedBody": 2525527,
+          "finishedWire": 2546093,
+          "wireEstimate": 2546093
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 61,
+          "complete": 61,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 0,
+          "finishedWire": 3013435,
+          "wireEstimate": 3013435
+        },
+        "room": {
+          "requests": 4,
+          "complete": 0,
+          "failed": 3,
+          "decodedBody": 1468,
+          "encodedBody": 1468,
+          "finishedWire": 0,
+          "wireEstimate": 1468
+        },
+        "plateau": {
+          "requests": 30,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 16224516,
+          "encodedBody": 23741006,
+          "finishedWire": 6611587,
+          "wireEstimate": 26113398
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 131.1999999997206,
+          "maxMs": 131.1999999997206
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 482.20000000018626,
+          "maxMs": 482.20000000018626
+        },
+        "cityUpdate": {
+          "count": 227,
+          "sumMs": 116.8000000002794,
+          "maxMs": 12.199999999720603
+        },
+        "renderSubmit": {
+          "count": 23,
+          "sumMs": 2710.4999999995343,
+          "maxMs": 1272.6999999997206
+        },
+        "dracoDecodeWall": {
+          "count": 6,
+          "sumMs": 1712.2000000001863,
+          "maxMs": 663.0999999996275
+        },
+        "gltfParseWall": {
+          "count": 5,
+          "sumMs": 1755.200000000652,
+          "maxMs": 664.1000000000931
+        }
+      },
+      "errors": [],
+      "syncGpu": false
+    },
+    {
+      "label": "final",
+      "profile": "fast",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 11462.899999999907,
+      "events": {
+        "consent": 4079.2999999998137,
+        "reveal": 11462.899999999907
+      },
+      "state": {
+        "events": {
+          "consent": 4079.2999999998137,
+          "reveal": 11462.899999999907
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": false,
+        "now": 12034.099999999627,
+        "status": "描画を確認中",
+        "tiles": "11",
+        "ground": "65",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2548250,
+          "encodedBody": 2537837,
+          "finishedWire": 2558403,
+          "wireEstimate": 2558403
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 102,
+          "complete": 102,
+          "failed": 0,
+          "decodedBody": 618,
+          "encodedBody": 6016387,
+          "finishedWire": 6035132,
+          "wireEstimate": 6035132
+        },
+        "room": {
+          "requests": 3,
+          "complete": 0,
+          "failed": 1,
+          "decodedBody": 1101,
+          "encodedBody": 1101,
+          "finishedWire": 0,
+          "wireEstimate": 1101
+        },
+        "plateau": {
+          "requests": 21,
+          "complete": 15,
+          "failed": 0,
+          "decodedBody": 33981098,
+          "encodedBody": 33376803,
+          "finishedWire": 31446854,
+          "wireEstimate": 33381003
+        },
+        "mirror": {
+          "requests": 9,
+          "complete": 9,
+          "failed": 0,
+          "decodedBody": 3512208,
+          "encodedBody": 3512208,
+          "finishedWire": 3514203,
+          "wireEstimate": 3514203
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 67.89999999990687,
+          "maxMs": 67.89999999990687
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 451.10000000009313,
+          "maxMs": 451.10000000009313
+        },
+        "cityUpdate": {
+          "count": 347,
+          "sumMs": 55.40000000176951,
+          "maxMs": 8.0
+        },
+        "renderSubmit": {
+          "count": 19,
+          "sumMs": 2441.3000000002794,
+          "maxMs": 1531.1999999997206
+        },
+        "dracoDecodeWall": {
+          "count": 11,
+          "sumMs": 548.1999999997206,
+          "maxMs": 142.79999999981374
+        },
+        "gltfParseWall": {
+          "count": 10,
+          "sumMs": 554.1999999997206,
+          "maxMs": 163.1999999997206
+        },
+        "probeSubmit": {
+          "count": 7,
+          "sumMs": 0.0,
+          "maxMs": 0
+        }
+      },
+      "errors": [],
+      "settledTiles": "50",
+      "syncGpu": false
+    },
+    {
+      "label": "final",
+      "profile": "12:150",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 16593.299999999814,
+      "events": {
+        "consent": 571.1999999997206,
+        "reveal": 16593.299999999814
+      },
+      "state": {
+        "events": {
+          "consent": 571.1999999997206,
+          "reveal": 16593.299999999814
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": false,
+        "now": 17310.399999999907,
+        "status": "描画を確認中",
+        "tiles": "9",
+        "ground": "19",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2548250,
+          "encodedBody": 2537837,
+          "finishedWire": 2558403,
+          "wireEstimate": 2558403
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 31,
+          "complete": 31,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 0,
+          "finishedWire": 1832653,
+          "wireEstimate": 1832653
+        },
+        "room": {
+          "requests": 3,
+          "complete": 0,
+          "failed": 1,
+          "decodedBody": 1101,
+          "encodedBody": 1101,
+          "finishedWire": 0,
+          "wireEstimate": 1101
+        },
+        "plateau": {
+          "requests": 11,
+          "complete": 7,
+          "failed": 0,
+          "decodedBody": 691202,
+          "encodedBody": 12615642,
+          "finishedWire": 385837,
+          "wireEstimate": 12893768
+        },
+        "mirror": {
+          "requests": 9,
+          "complete": 9,
+          "failed": 0,
+          "decodedBody": 3512208,
+          "encodedBody": 3512208,
+          "finishedWire": 3514203,
+          "wireEstimate": 3514203
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 96.70000000018626,
+          "maxMs": 96.70000000018626
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 614.1000000000931,
+          "maxMs": 614.1000000000931
+        },
+        "cityUpdate": {
+          "count": 82,
+          "sumMs": 56.50000000046566,
+          "maxMs": 14.399999999906868
+        },
+        "renderSubmit": {
+          "count": 18,
+          "sumMs": 2786.1999999983236,
+          "maxMs": 1141.2999999998137
+        },
+        "dracoDecodeWall": {
+          "count": 9,
+          "sumMs": 436.09999999962747,
+          "maxMs": 108.29999999981374
+        },
+        "gltfParseWall": {
+          "count": 8,
+          "sumMs": 563.1999999997206,
+          "maxMs": 233.0
+        },
+        "probeSubmit": {
+          "count": 5,
+          "sumMs": 0.10000000009313226,
+          "maxMs": 0.10000000009313226
+        }
+      },
+      "errors": [],
+      "syncGpu": false
+    },
+    {
+      "label": "experiment-priority",
+      "profile": "fast",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 5334.100000000093,
+      "events": {
+        "consent": 4486.700000000186,
+        "reveal": 5334.100000000093
+      },
+      "state": {
+        "events": {
+          "consent": 4486.700000000186,
+          "reveal": 5334.100000000093
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": true,
+        "gpuDone": true,
+        "now": 5511.899999999907,
+        "status": "描画を確認中",
+        "tiles": "7",
+        "ground": "0",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2548283,
+          "encodedBody": 2537870,
+          "finishedWire": 2558436,
+          "wireEstimate": 2558436
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 3,
+          "complete": 0,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 0,
+          "finishedWire": 0,
+          "wireEstimate": 0
+        },
+        "room": {
+          "requests": 2,
+          "complete": 0,
+          "failed": 0,
+          "decodedBody": 734,
+          "encodedBody": 734,
+          "finishedWire": 0,
+          "wireEstimate": 734
+        },
+        "mirror": {
+          "requests": 6,
+          "complete": 6,
+          "failed": 0,
+          "decodedBody": 2266129,
+          "encodedBody": 2266129,
+          "finishedWire": 2267459,
+          "wireEstimate": 2267459
+        },
+        "plateau": {
+          "requests": 4,
+          "complete": 0,
+          "failed": 0,
+          "decodedBody": 0,
+          "encodedBody": 0,
+          "finishedWire": 0,
+          "wireEstimate": 0
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 64.89999999990687,
+          "maxMs": 64.89999999990687
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 533.6000000000931,
+          "maxMs": 533.6000000000931
+        },
+        "cityUpdate": {
+          "count": 31,
+          "sumMs": 15.500000000931323,
+          "maxMs": 9.100000000093132
+        },
+        "renderSubmit": {
+          "count": 5,
+          "sumMs": 1770.5999999991618,
+          "maxMs": 1528.5
+        },
+        "gpuFirstFinishWait": {
+          "count": 1,
+          "sumMs": 0.0,
+          "maxMs": 0
+        },
+        "dracoDecodeWall": {
+          "count": 8,
+          "sumMs": 384.09999999962747,
+          "maxMs": 111.60000000009313
+        },
+        "gltfParseWall": {
+          "count": 7,
+          "sumMs": 290.39999999990687,
+          "maxMs": 115.70000000018626
+        },
+        "probeSubmit": {
+          "count": 3,
+          "sumMs": 0.0,
+          "maxMs": 0
+        }
+      },
+      "errors": [],
+      "settledTiles": "7",
+      "syncGpu": true
+    },
+    {
+      "label": "main",
+      "profile": "fast",
+      "viewport": [
+        640,
+        360
+      ],
+      "quality": "low",
+      "light": "day",
+      "endpointMs": 7213.4000000003725,
+      "events": {
+        "consent": 735.9000000003725,
+        "reveal": 7213.4000000003725
+      },
+      "state": {
+        "events": {
+          "consent": 735.9000000003725,
+          "reveal": 7213.4000000003725
+        },
+        "phase": null,
+        "reveal": null,
+        "fail": null,
+        "syncGpu": true,
+        "gpuDone": true,
+        "now": 7429,
+        "status": "描画を確認中",
+        "tiles": "13",
+        "ground": "65",
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      "network": {
+        "app": {
+          "requests": 50,
+          "complete": 48,
+          "failed": 0,
+          "decodedBody": 2545801,
+          "encodedBody": 2535388,
+          "finishedWire": 2555954,
+          "wireEstimate": 2555954
+        },
+        "other-assets": {
+          "requests": 20,
+          "complete": 20,
+          "failed": 0,
+          "decodedBody": 5684528,
+          "encodedBody": 5684528,
+          "finishedWire": 5688843,
+          "wireEstimate": 5688843
+        },
+        "skyline": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 172271,
+          "encodedBody": 172271,
+          "finishedWire": 172721,
+          "wireEstimate": 172721
+        },
+        "decoder": {
+          "requests": 2,
+          "complete": 2,
+          "failed": 0,
+          "decodedBody": 250876,
+          "encodedBody": 250876,
+          "finishedWire": 251318,
+          "wireEstimate": 251318
+        },
+        "gsi": {
+          "requests": 102,
+          "complete": 102,
+          "failed": 0,
+          "decodedBody": 618,
+          "encodedBody": 6020453,
+          "finishedWire": 6039339,
+          "wireEstimate": 6039339
+        },
+        "room": {
+          "requests": 2,
+          "complete": 0,
+          "failed": 0,
+          "decodedBody": 734,
+          "encodedBody": 734,
+          "finishedWire": 0,
+          "wireEstimate": 734
+        },
+        "plateau": {
+          "requests": 14,
+          "complete": 8,
+          "failed": 0,
+          "decodedBody": 11466288,
+          "encodedBody": 11325177,
+          "finishedWire": 573662,
+          "wireEstimate": 11327375
+        },
+        "mirror": {
+          "requests": 9,
+          "complete": 9,
+          "failed": 0,
+          "decodedBody": 36017776,
+          "encodedBody": 36017776,
+          "finishedWire": 36019852,
+          "wireEstimate": 36019852
+        }
+      },
+      "phases": {
+        "environment": {
+          "count": 1,
+          "sumMs": 96.20000000018626,
+          "maxMs": 96.20000000018626
+        },
+        "context": {
+          "count": 1,
+          "sumMs": 417.79999999981374,
+          "maxMs": 417.79999999981374
+        },
+        "cityUpdate": {
+          "count": 199,
+          "sumMs": 49.49999999906868,
+          "maxMs": 20.399999999906868
+        },
+        "dracoDecodeWall": {
+          "count": 11,
+          "sumMs": 310.20000000018626,
+          "maxMs": 76.89999999990687
+        },
+        "gltfParseWall": {
+          "count": 10,
+          "sumMs": 281.79999999981374,
+          "maxMs": 79.0
+        },
+        "renderSubmit": {
+          "count": 14,
+          "sumMs": 1943.0000000009313,
+          "maxMs": 1560.2999999998137
+        },
+        "gpuFirstFinishWait": {
+          "count": 1,
+          "sumMs": 0,
+          "maxMs": 0
+        },
+        "probeSubmit": {
+          "count": 7,
+          "sumMs": 0.0,
+          "maxMs": 0
+        }
+      },
+      "errors": [],
+      "settledTiles": "36",
+      "syncGpu": true
+    }
+  ]
+}

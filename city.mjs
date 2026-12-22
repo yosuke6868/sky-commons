@@ -328,8 +328,7 @@ export function createOsakaCity(scene,camera,renderer,{arrival,onStatus=()=>{},q
   };
   for(const queue of [tiles.downloadQueue,tiles.parseQueue]){
     const original=queue.priorityCallback;
-    const required=tile=>Number(preparing&&pendingOsakaView(tiles,[tile]));
-    queue.priorityCallback=(a,b)=>required(a)-required(b)||(focused?priorityScore(a)-priorityScore(b):0)||original?.(a,b)||0;
+    queue.priorityCallback=(a,b)=>focused?priorityScore(a)-priorityScore(b)||original?.(a,b)||0:original?.(a,b)||0;
   }
   function focus(next){
     if(next===focused)return;focused=next;
